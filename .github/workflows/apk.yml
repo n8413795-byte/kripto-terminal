@@ -16,6 +16,7 @@ jobs:
           npm init -y
           npm install @capacitor/cli @capacitor/core @capacitor/android
           npx cap init "Kripto Pro" "com.kriptopro.app" --web-dir=www
+          node -e "const fs=require('fs'); fs.writeFileSync('capacitor.config.json', JSON.stringify({appId:'com.kriptopro.app',appName:'Kripto Pro',webDir:'www',server:{url:'https://github.io'}},null,2));"
           npx cap add android
           npx cap sync
           cd android && chmod +x gradlew && ./gradlew assembleDebug
