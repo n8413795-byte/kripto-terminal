@@ -11,11 +11,13 @@ jobs:
           java-version: '17'
       - name: APK Derle
         run: |
-          npm install -g @capacitor/cli @capacitor/core @capacitor/android
+          mkdir -p www
+          cp index.html manifest.json sw.js icon-192.png icon-512.png www/
           npm init -y
-          npx cap init "Kripto Pro" "com.kriptopro.app" --web-dir=.
+          npm install @capacitor/cli @capacitor/core @capacitor/android
+          npx cap init "Kripto Pro" "com.kriptopro.app" --web-dir=www
           npx cap add android
-          npx cap copy
+          npx cap sync
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
