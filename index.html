@@ -306,45 +306,37 @@ setInterval(function() {
 }, 800);
 </script>
 
+
 <script>
-setInterval(function() {
-  document.querySelectorAll('div').forEach(function(row) {
-    if (row.children.length >= 2 && row.innerText && row.innerText.includes('GÜVEN') && row.innerText.includes('USDT')) {
-      // Orijinal Deneme Hesabi onclick ozelligini sil
-      if (row.hasAttribute('onclick')) row.removeAttribute('onclick');
-      row.querySelectorAll('[onclick]').forEach(function(el) { el.removeAttribute('onclick'); });
+document.addEventListener('click', function(e) {
+  var row = e.target.closest('div');
+  if (!row || !row.innerText || !row.innerText.includes('GÜVEN') || !row.innerText.includes('USDT')) return;
 
-      if (!row.dataset.sadeceGrafik) {
-        row.dataset.sadeceGrafik = '1';
-        row.style.cursor = 'pointer';
-        row.addEventListener('click', function(e) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          var m = row.innerText.match(/([A-Z0-9]+USDT)/);
-          if (!m) return;
-          var sym = m[1];
+  var match = row.innerText.match(/([A-Z0-9]+USDT)/);
+  if (!match) return;
+  var sym = match[1];
 
-          // 1. Alt menuden Piyasa sekmesine tikla
-          var piyasaBtn = Array.from(document.querySelectorAll('button, div, a')).find(function(x) {
-            return x.innerText && x.innerText.trim() === 'Piyasa';
-          });
-          if (piyasaBtn) piyasaBtn.click();
+  e.preventDefault();
+  e.stopImmediatePropagation();
 
-          // 2. Coini sec ve grafigini ac
-          setTimeout(function() {
-            if (typeof selectCoin === 'function') {
-              selectCoin(sym);
-            } else {
-              var piyasaSatir = Array.from(document.querySelectorAll('div')).find(function(d) {
-                return d.children.length >= 2 && d.innerText && d.innerText.includes(sym) && !d.innerText.includes('GÜVEN');
-              });
-              if (piyasaSatir) piyasaSatir.click();
-            }
-          }, 120);
-        }, true);
-      }
-    }
+  // 1. Eger kodun icinde gercek grafik fonksiyonu varsa dogrudan onunla grafigi ac
+  if (typeof openChart === 'function') {
+    openChart(sym);
+    return;
+  }
+
+  // 2. Alternatif: Piyasa sekmesine gec ve listedeki o coinin satirina otomatik tikla
+  var piyasaTab = Array.from(document.querySelectorAll('button, div, a')).find(function(x) {
+    return x.innerText && x.innerText.trim() === 'Piyasa';
   });
-}, 600);
+  if (piyasaTab) piyasaTab.click();
+
+  setTimeout(function() {
+    var hedefSatir = Array.from(document.querySelectorAll('div')).find(function(d) {
+      return d.innerText && d.innerText.includes(sym) && !d.innerText.includes('GÜVEN') && d.offsetHeight > 30 && d.offsetHeight < 100;
+    });
+    if (hedefSatir) hedefSatir.click();
+  }, 150);
+}, true);
 </script>
 </body></html>
