@@ -307,36 +307,29 @@ setInterval(function() {
 </script>
 
 
+
 <script>
-document.addEventListener('click', function(e) {
-  var row = e.target.closest('div');
-  if (!row || !row.innerText || !row.innerText.includes('GÜVEN') || !row.innerText.includes('USDT')) return;
-
-  var match = row.innerText.match(/([A-Z0-9]+USDT)/);
-  if (!match) return;
-  var sym = match[1];
-
-  e.preventDefault();
-  e.stopImmediatePropagation();
-
-  // 1. Eger kodun icinde gercek grafik fonksiyonu varsa dogrudan onunla grafigi ac
-  if (typeof openChart === 'function') {
-    openChart(sym);
-    return;
-  }
-
-  // 2. Alternatif: Piyasa sekmesine gec ve listedeki o coinin satirina otomatik tikla
-  var piyasaTab = Array.from(document.querySelectorAll('button, div, a')).find(function(x) {
-    return x.innerText && x.innerText.trim() === 'Piyasa';
+window.radardanGrafige = function(sym) {
+  if (!sym || sym === 'undefined') return;
+  
+  // 1. Alt menuden Piyasa sekmesini ac
+  var piyasaTab = Array.from(document.querySelectorAll('button, div, a, span')).find(function(x) {
+    return x.children.length <= 2 && x.innerText && x.innerText.trim().endsWith('Piyasa');
   });
   if (piyasaTab) piyasaTab.click();
 
+  // 2. Kisa bir gecikmeyle Piyasa listesindeki o coini bul ve tikla (grafigi acar)
   setTimeout(function() {
-    var hedefSatir = Array.from(document.querySelectorAll('div')).find(function(d) {
-      return d.innerText && d.innerText.includes(sym) && !d.innerText.includes('GÜVEN') && d.offsetHeight > 30 && d.offsetHeight < 100;
+    if (typeof openCoinDetail === 'function') { openCoinDetail(sym); return; }
+    if (typeof showChart === 'function') { showChart(sym); return; }
+    if (typeof openChart === 'function') { openChart(sym); return; }
+    
+    var satirlar = Array.from(document.querySelectorAll('div, tr, li'));
+    var hedef = satirlar.find(function(d) {
+      return d.innerText && d.innerText.includes(sym.replace('USDT','')) && !d.innerText.includes('GÜVEN') && d.offsetHeight > 30 && d.offsetHeight < 90;
     });
-    if (hedefSatir) hedefSatir.click();
+    if (hedef) hedef.click();
   }, 150);
-}, true);
+};
 </script>
 </body></html>
