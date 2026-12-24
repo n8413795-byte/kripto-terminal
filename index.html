@@ -381,20 +381,51 @@ document.addEventListener('click', function(e) {
 </script>
 
 
+
+
 <script>
 (function() {
     const FAPI = API_URL;
+    window._otoTaramaAktif = false;
 
+    // Otomatik tarama sırasında kullanıcının Radar sekmesinden atılmasını engelle
     function tetikleTara() {
         const btn = Array.from(document.querySelectorAll('button')).find(b => b.innerText && b.innerText.includes('Tara'));
-        if (btn && !btn.disabled) btn.click();
+        if (btn && !btn.disabled) {
+            window._otoTaramaAktif = true;
+            btn.click();
+            setTimeout(() => { window._otoTaramaAktif = false; }, 10000);
+        }
     }
 
-    // Açılışta ve her 35 saniyede bir otomatik tara
-    setTimeout(tetikleTara, 2500);
-    setInterval(tetikleTara, 35000);
+    const origClick = HTMLElement.prototype.click;
+    HTMLElement.prototype.click = function() {
+        if (window._otoTaramaAktif && this.innerText && (this.innerText.includes('Piyasa') || this.innerText.includes('Deneme'))) {
+            return;
+        }
+        return origClick.apply(this, arguments);
+    };
 
-    async function guncellePumpDump() {
+    // Açılışta ve her 40 saniyede bir arka planda sessizce tara
+    setTimeout(tetikleTara, 2500);
+    setInterval(tetikleTara, 40000);
+
+    // Üstte tek sıra (yatay kaydırmalı) tıklanabilir PUMP ve DUMP şeridi
+    window.pumpDumpCoinAc = function(sym) {
+        window._otoTaramaAktif = false;
+        if (typeof selectSymbol === 'function') selectSymbol(sym);
+        else if (typeof openCoin === 'function') openCoin(sym);
+        else {
+            const piyasaBtn = Array.from(document.querySelectorAll('button, div')).find(el => el.innerText && el.innerText.trim() === 'Piyasa');
+            if (piyasaBtn) piyasaBtn.click();
+            setTimeout(() => {
+                const inp = document.querySelector('input[placeholder*="ara"], input[type="text"]');
+                if (inp) { inp.value = sym.replace('USDT',''); inp.dispatchEvent(new Event('keyup')); }
+            }, 300);
+        }
+    };
+
+    async function guncelleTekSiraPumpDump() {
         try {
             const [tRes, eRes] = await Promise.all([
                 fetch(FAPI + 'ticker/24hr'),
@@ -405,40 +436,39 @@ document.addEventListener('click', function(e) {
             const perp = new Set(ex.symbols.filter(s => s.contractType==='PERPETUAL' && s.status==='TRADING' && s.quoteAsset==='USDT' && s.underlyingType==='COIN').map(s => s.symbol));
             const kripto = data.filter(c => perp.has(c.symbol));
 
-            const pumplar = [...kripto].sort((a, b) => parseFloat(b.priceChangePercent) - parseFloat(a.priceChangePercent)).slice(0, 5);
-            const dumplar = [...kripto].sort((a, b) => parseFloat(a.priceChangePercent) - parseFloat(b.priceChangePercent)).slice(0, 5);
+            const pumplar = [...kripto].sort((a, b) => parseFloat(b.priceChangePercent) - parseFloat(a.priceChangePercent)).slice(0, 6);
+            const dumplar = [...kripto].sort((a, b) => parseFloat(a.priceChangePercent) - parseFloat(b.priceChangePercent)).slice(0, 6);
 
             const btn = Array.from(document.querySelectorAll('button')).find(b => b.innerText && b.innerText.includes('Tara'));
             if (!btn || !btn.parentElement || !btn.parentElement.parentElement) return;
             const ust = btn.parentElement;
 
-            let panel = document.getElementById('ayri-pump-dump-panel');
-            if (!panel) {
-                panel = document.createElement('div');
-                panel.id = 'ayri-pump-dump-panel';
-                panel.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;';
-                ust.parentElement.insertBefore(panel, ust.nextSibling);
+            let serit = document.getElementById('tek-sira-pump-dump');
+            if (!serit) {
+                serit = document.createElement('div');
+                serit.id = 'tek-sira-pump-dump';
+                serit.style.cssText = 'display:flex;overflow-x:auto;gap:6px;padding:6px 0 10px 0;white-space:nowrap;scrollbar-width:none;';
+                ust.parentElement.insertBefore(serit, ust.nextSibling);
             }
 
-            const pHtml = pumplar.map(c => `<div style="display:flex;justify-content:space-between;font-size:11px;padding:4px 0;border-bottom:1px solid #1e222d;"><b>${c.symbol.replace('USDT','')}</b><span style="color:#00e676;font-weight:bold;">+${parseFloat(c.priceChangePercent).toFixed(1)}%</span></div>`).join('');
-            const dHtml = dumplar.map(c => `<div style="display:flex;justify-content:space-between;font-size:11px;padding:4px 0;border-bottom:1px solid #1e222d;"><b>${c.symbol.replace('USDT','')}</b><span style="color:#ff1744;font-weight:bold;">${parseFloat(c.priceChangePercent).toFixed(1)}%</span></div>`).join('');
+            const pKartlar = pumplar.map(c => {
+                const pct = parseFloat(c.priceChangePercent).toFixed(1);
+                return `<div onclick="pumpDumpCoinAc('${c.symbol}')" style="display:inline-flex;align-items:center;gap:5px;background:rgba(0,230,118,0.12);border:1px solid rgba(0,230,118,0.4);padding:5px 9px;border-radius:6px;font-size:11px;cursor:pointer;flex-shrink:0;"><span>🚀</span><b>${c.symbol.replace('USDT','')}</b><span style="color:#00e676;font-weight:bold;">+${pct}%</span></div>`;
+            }).join('');
 
-            panel.innerHTML = `
-                <div style="background:#161a25;border:1px solid rgba(0,230,118,0.3);border-radius:8px;padding:8px;">
-                    <div style="color:#00e676;font-weight:bold;font-size:11px;margin-bottom:5px;">🚀 EN ÇOK PUMP (24s)</div>
-                    ${pHtml}
-                </div>
-                <div style="background:#161a25;border:1px solid rgba(255,23,68,0.3);border-radius:8px;padding:8px;">
-                    <div style="color:#ff1744;font-weight:bold;font-size:11px;margin-bottom:5px;">🔻 EN ÇOK DUMP (24s)</div>
-                    ${dHtml}
-                </div>
-            `;
+            const dKartlar = dumplar.map(c => {
+                const pct = parseFloat(c.priceChangePercent).toFixed(1);
+                return `<div onclick="pumpDumpCoinAc('${c.symbol}')" style="display:inline-flex;align-items:center;gap:5px;background:rgba(255,23,68,0.12);border:1px solid rgba(255,23,68,0.4);padding:5px 9px;border-radius:6px;font-size:11px;cursor:pointer;flex-shrink:0;"><span>🔻</span><b>${c.symbol.replace('USDT','')}</b><span style="color:#ff1744;font-weight:bold;">${pct}%</span></div>`;
+            }).join('');
+
+            serit.innerHTML = pKartlar + dKartlar;
         } catch (e) {}
     }
 
-    setTimeout(guncellePumpDump, 1500);
-    setInterval(guncellePumpDump, 15000);
+    setTimeout(guncelleTekSiraPumpDump, 1500);
+    setInterval(guncelleTekSiraPumpDump, 15000);
 })();
 </script>
+
 </body>
 </html>
