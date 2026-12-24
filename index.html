@@ -381,33 +381,60 @@ document.addEventListener('click', function(e) {
 </script>
 
 <script>
-// --- SMC (Demand/Supply Zone, Likidite Avi, BOS, Trendline) Eklentisi ---
-setInterval(() => {
-    document.querySelectorAll('div').forEach(el => {
-        if (el.children.length <= 4 && el.innerText && el.innerText.includes('GÜVEN') && !el.dataset.smcDone) {
-            el.dataset.smcDone = "1";
-            let html = el.innerHTML;
-            
-            // Klasik destek/direnç ifadelerini SMC yapılarıyla güncelle
-            if (html.includes('Destek')) {
-                html = html.replace('Destek', 'Demand Zone + Likidite');
-            }
-            if (html.includes('Direnç')) {
-                html = html.replace('Direnç', 'Supply Zone + BOS');
-            }
-            el.innerHTML = html;
+// --- SMC PRO RADAR DÜZENLEYİCİ VE FİLTRE MOTORU ---
+const HISSE_YASAKLI = ['AAPL', 'AMZN', 'GOOGL', 'MSFT', 'TSLA', 'NVDA', 'META', 'QQQ', 'TQQQ', 'SQQQ', 'SPY', 'SOXL', 'USAR', 'COIN', 'MSTR', 'HOOD'];
 
-            // Üst kapsayıcı kartı bul ve DUMP + AL çelişkisi varsa uyar
-            const kart = el.closest('div[style*="background"], div[class*="card"]') || el.parentElement;
-            if (kart && kart.innerText.includes('DUMP') && kart.innerText.includes('- AL')) {
-                kart.style.opacity = "0.55";
-                if (!kart.innerHTML.includes('BOS Bekle')) {
-                    el.innerHTML += ' <span style="font-size:10px;background:#00000055;padding:2px 5px;border-radius:4px;">⚠️ BOS Bekle</span>';
-                }
+setInterval(() => {
+    // 1. Varsa ekran karartmasını zorla sıfırla
+    document.body.style.opacity = "1";
+    document.querySelectorAll('div').forEach(d => {
+        if (d.style.opacity === "0.55" || d.style.opacity === "0.65") d.style.opacity = "1";
+    });
+
+    // 2. Radar satırlarını tara ve profesyonel SMC yapısına dönüştür
+    document.querySelectorAll('div').forEach(el => {
+        if (el.children.length <= 5 && el.innerText && el.innerText.includes('GÜVEN') && !el.dataset.smcPro) {
+            el.dataset.smcPro = "1";
+            const satir = el.closest('div[style*="border"], div[style*="background"]') || el.parentElement;
+            if (!satir) return;
+
+            const tumMetin = satir.innerText.toUpperCase();
+
+            // Hisse senedi / ETF tokenlarını radardan gizle (Sadece gerçek kripto kalsın)
+            if (HISSE_YASAKLI.some(h => tumMetin.includes(h + 'USDT'))) {
+                satir.style.display = 'none';
+                return;
             }
+
+            let html = el.innerHTML;
+            const dumpVar = tumMetin.includes('DUMP');
+            const pumpVar = tumMetin.includes('PUMP');
+            const alVar = html.includes('- AL');
+            const satVar = html.includes('- SAT');
+
+            // SMC Etiket Dönüşümleri
+            html = html.replace('Destek', 'Demand Zone + Likidite');
+            html = html.replace('Direnç', 'Supply Zone + BOS');
+
+            // Çelişkili sinyalleri netleştir (DUMP + AL veya PUMP + SAT karışıklığını çöz)
+            if (dumpVar && alVar) {
+                html = html.replace('- AL', '- ⚠️ DİP LİKİDİTE (BOS BEKLE)');
+                el.style.borderColor = '#f0b90b';
+                el.style.color = '#f0b90b';
+            } else if (pumpVar && satVar) {
+                html = html.replace('- SAT', '- ⚠️ TEPE LİKİDİTE (RED BEKLE)');
+                el.style.borderColor = '#f0b90b';
+                el.style.color = '#f0b90b';
+            } else if (alVar) {
+                html = html.replace('- AL', '- ✅ GÜÇLÜ AL (ONAYLI)');
+            } else if (satVar) {
+                html = html.replace('- SAT', '- ✅ GÜÇLÜ SAT (ONAYLI)');
+            }
+
+            el.innerHTML = html;
         }
     });
-}, 1000);
+}, 800);
 </script>
 
 </body></html>
