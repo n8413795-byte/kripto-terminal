@@ -526,37 +526,30 @@ document.addEventListener('click', function(e) {
 
 
 
+
+
+
 <script>
 (function() {
     window.tumPozisyonlariKapat = function() {
-        if (typeof positions !== 'undefined' && Array.isArray(positions)) {
-            const ids = positions.map(p => p.id);
-            if (typeof closePosition === 'function') {
-                ids.forEach(id => closePosition(id));
-                return;
-            }
-        }
         const btns = Array.from(document.querySelectorAll('button')).filter(b => b.innerText && b.innerText.trim() === 'Kapat');
         btns.forEach(b => b.click());
     };
 
-    // Butonu listenin içine değil, sabit "Pozisyonlar" başlığının yanına bir kez yerleştir
     const kurulum = setInterval(() => {
         if (document.getElementById('btn-tumunu-kapat-sabit')) {
             clearInterval(kurulum);
             return;
         }
-        const baslik = Array.from(document.querySelectorAll('h3, h4, div, span')).find(el => el.children.length === 0 && el.innerText && el.innerText.includes('Pozisyonlar'));
-        if (baslik && baslik.parentElement) {
-            baslik.style.display = 'flex';
-            baslik.style.justifyContent = 'space-between';
-            baslik.style.alignItems = 'center';
+        const satinAlBtn = Array.from(document.querySelectorAll('button')).find(b => b.innerText && b.innerText.trim() === 'Satın al');
+        if (satinAlBtn && satinAlBtn.parentElement && satinAlBtn.parentElement.parentElement) {
+            const butonKutusu = satinAlBtn.parentElement;
             const btn = document.createElement('button');
             btn.id = 'btn-tumunu-kapat-sabit';
-            btn.innerText = '✕ Tümünü Kapat';
+            btn.innerText = '✕ Tüm Açık Pozisyonları Kapat';
             btn.onclick = window.tumPozisyonlariKapat;
-            btn.style.cssText = 'background:#ff1744;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;';
-            baslik.appendChild(btn);
+            btn.style.cssText = 'width:100%;margin-top:8px;margin-bottom:4px;background:#232836;color:#ff5252;border:1px solid #ff525255;padding:9px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer;';
+            butonKutusu.parentElement.insertBefore(btn, butonKutusu.nextSibling);
             clearInterval(kurulum);
         }
     }, 500);
