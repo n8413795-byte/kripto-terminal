@@ -470,5 +470,57 @@ document.addEventListener('click', function(e) {
 })();
 </script>
 
+
+<script>
+(function() {
+    const FAPI = API_URL;
+    window._canliFuturesFiyatlar = {};
+
+    // Her 3 saniyede bir tüm Binance Futures canlı fiyatlarını tek merkezde güncelle
+    async function senkronFiyatCek() {
+        try {
+            const res = await fetch(FAPI + 'ticker/price');
+            const list = await res.json();
+            if (Array.isArray(list)) {
+                list.forEach(item => {
+                    window._canliFuturesFiyatlar[item.symbol] = parseFloat(item.price);
+                });
+            }
+            // Eğer açık pozisyonlar dizisi varsa ve ölçek farkı (5x+ sapma) oluşmuşsa düzelt
+            if (typeof positions !== 'undefined' && Array.isArray(positions)) {
+                let degisti = false;
+                positions.forEach(p => {
+                    const gercek = window._canliFuturesFiyatlar[p.symbol || p.sym];
+                    if (gercek && p.entryPrice && (p.entryPrice / gercek > 5 || gercek / p.entryPrice > 5)) {
+                        p.entryPrice = gercek;
+                        degisti = true;
+                    }
+                });
+                if (degisti && typeof saveState === 'function') saveState();
+            }
+        } catch (e) {}
+    }
+
+    // İşlem açma butonlarına basıldığında en güncel canlı Futures fiyatını zorunlu kıl
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const txt = (btn.innerText || '').toUpperCase();
+        if (txt.includes('SATIN AL') || txt.includes('LONG') || txt.includes('SAT (') || txt.includes('SHORT')) {
+            const symEl = document.querySelector('[id*="sym"], [class*="sym"]');
+            const aktifSym = (typeof currentSymbol !== 'undefined' ? currentSymbol : (symEl ? symEl.innerText.trim() : ''));
+            const canli = window._canliFuturesFiyatlar[aktifSym];
+            if (canli && typeof allSymbols !== 'undefined' && Array.isArray(allSymbols)) {
+                const kayit = allSymbols.find(x => x.symbol === aktifSym);
+                if (kayit) kayit.lastPrice = String(canli);
+            }
+        }
+    }, true);
+
+    senkronFiyatCek();
+    setInterval(senkronFiyatCek, 3000);
+})();
+</script>
+
 </body>
 </html>
