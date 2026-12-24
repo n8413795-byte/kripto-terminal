@@ -523,38 +523,43 @@ document.addEventListener('click', function(e) {
 </script>
 
 
+
+
+
 <script>
 (function() {
     window.tumPozisyonlariKapat = function() {
-        const kapatButonlari = Array.from(document.querySelectorAll('button')).filter(b => b.innerText && b.innerText.trim() === 'Kapat');
-        if (!kapatButonlari.length) return;
-        kapatButonlari.forEach((btn, idx) => {
-            setTimeout(() => btn.click(), idx * 80);
-        });
+        if (typeof positions !== 'undefined' && Array.isArray(positions)) {
+            const ids = positions.map(p => p.id);
+            if (typeof closePosition === 'function') {
+                ids.forEach(id => closePosition(id));
+                return;
+            }
+        }
+        const btns = Array.from(document.querySelectorAll('button')).filter(b => b.innerText && b.innerText.trim() === 'Kapat');
+        btns.forEach(b => b.click());
     };
 
-    setInterval(() => {
-        const kapatButonlari = Array.from(document.querySelectorAll('button')).filter(b => b.innerText && b.innerText.trim() === 'Kapat');
-        let btnTum = document.getElementById('btn-tumunu-kapat');
-        
-        if (kapatButonlari.length > 0) {
-            if (!btnTum) {
-                const ilkKart = kapatButonlari[0].closest('div[style*="background"], div[class*="card"]') || kapatButonlari[0].parentElement.parentElement;
-                if (ilkKart && ilkKart.parentElement) {
-                    const bar = document.createElement('div');
-                    bar.id = 'tumunu-kapat-bar';
-                    bar.style.cssText = 'display:flex;justify-content:flex-end;margin-bottom:8px;';
-                    bar.innerHTML = `<button id="btn-tumunu-kapat" onclick="tumPozisyonlariKapat()" style="background:#ff1744;color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">✕ Tümünü Kapat (${kapatButonlari.length})</button>`;
-                    ilkKart.parentElement.insertBefore(bar, ilkKart);
-                }
-            } else {
-                btnTum.innerText = `✕ Tümünü Kapat (${kapatButonlari.length})`;
-                btnTum.parentElement.style.display = 'flex';
-            }
-        } else if (btnTum) {
-            btnTum.parentElement.style.display = 'none';
+    // Butonu listenin içine değil, sabit "Pozisyonlar" başlığının yanına bir kez yerleştir
+    const kurulum = setInterval(() => {
+        if (document.getElementById('btn-tumunu-kapat-sabit')) {
+            clearInterval(kurulum);
+            return;
         }
-    }, 800);
+        const baslik = Array.from(document.querySelectorAll('h3, h4, div, span')).find(el => el.children.length === 0 && el.innerText && el.innerText.includes('Pozisyonlar'));
+        if (baslik && baslik.parentElement) {
+            baslik.style.display = 'flex';
+            baslik.style.justifyContent = 'space-between';
+            baslik.style.alignItems = 'center';
+            const btn = document.createElement('button');
+            btn.id = 'btn-tumunu-kapat-sabit';
+            btn.innerText = '✕ Tümünü Kapat';
+            btn.onclick = window.tumPozisyonlariKapat;
+            btn.style.cssText = 'background:#ff1744;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;';
+            baslik.appendChild(btn);
+            clearInterval(kurulum);
+        }
+    }, 500);
 })();
 </script>
 
