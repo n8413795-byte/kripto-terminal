@@ -379,4 +379,35 @@ document.addEventListener('click', function(e) {
   }, 200);
 }, true);
 </script>
+
+<script>
+// --- SMC (Demand/Supply Zone, Likidite Avi, BOS, Trendline) Eklentisi ---
+setInterval(() => {
+    document.querySelectorAll('div').forEach(el => {
+        if (el.children.length <= 4 && el.innerText && el.innerText.includes('GÜVEN') && !el.dataset.smcDone) {
+            el.dataset.smcDone = "1";
+            let html = el.innerHTML;
+            
+            // Klasik destek/direnç ifadelerini SMC yapılarıyla güncelle
+            if (html.includes('Destek')) {
+                html = html.replace('Destek', 'Demand Zone + Likidite');
+            }
+            if (html.includes('Direnç')) {
+                html = html.replace('Direnç', 'Supply Zone + BOS');
+            }
+            el.innerHTML = html;
+
+            // Üst kapsayıcı kartı bul ve DUMP + AL çelişkisi varsa uyar
+            const kart = el.closest('div[style*="background"], div[class*="card"]') || el.parentElement;
+            if (kart && kart.innerText.includes('DUMP') && kart.innerText.includes('- AL')) {
+                kart.style.opacity = "0.55";
+                if (!kart.innerHTML.includes('BOS Bekle')) {
+                    el.innerHTML += ' <span style="font-size:10px;background:#00000055;padding:2px 5px;border-radius:4px;">⚠️ BOS Bekle</span>';
+                }
+            }
+        }
+    });
+}, 1000);
+</script>
+
 </body></html>
