@@ -381,60 +381,19 @@ document.addEventListener('click', function(e) {
 </script>
 
 <script>
-// --- SMC PRO RADAR DÜZENLEYİCİ VE FİLTRE MOTORU ---
-const HISSE_YASAKLI = ['AAPL', 'AMZN', 'GOOGL', 'MSFT', 'TSLA', 'NVDA', 'META', 'QQQ', 'TQQQ', 'SQQQ', 'SPY', 'SOXL', 'USAR', 'COIN', 'MSTR', 'HOOD'];
-
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => { for (let r of regs) r.unregister(); });
+}
 setInterval(() => {
-    // 1. Varsa ekran karartmasını zorla sıfırla
-    document.body.style.opacity = "1";
-    document.querySelectorAll('div').forEach(d => {
-        if (d.style.opacity === "0.55" || d.style.opacity === "0.65") d.style.opacity = "1";
-    });
-
-    // 2. Radar satırlarını tara ve profesyonel SMC yapısına dönüştür
-    document.querySelectorAll('div').forEach(el => {
-        if (el.children.length <= 5 && el.innerText && el.innerText.includes('GÜVEN') && !el.dataset.smcPro) {
-            el.dataset.smcPro = "1";
-            const satir = el.closest('div[style*="border"], div[style*="background"]') || el.parentElement;
-            if (!satir) return;
-
-            const tumMetin = satir.innerText.toUpperCase();
-
-            // Hisse senedi / ETF tokenlarını radardan gizle (Sadece gerçek kripto kalsın)
-            if (HISSE_YASAKLI.some(h => tumMetin.includes(h + 'USDT'))) {
-                satir.style.display = 'none';
-                return;
-            }
-
-            let html = el.innerHTML;
-            const dumpVar = tumMetin.includes('DUMP');
-            const pumpVar = tumMetin.includes('PUMP');
-            const alVar = html.includes('- AL');
-            const satVar = html.includes('- SAT');
-
-            // SMC Etiket Dönüşümleri
-            html = html.replace('Destek', 'Demand Zone + Likidite');
-            html = html.replace('Direnç', 'Supply Zone + BOS');
-
-            // Çelişkili sinyalleri netleştir (DUMP + AL veya PUMP + SAT karışıklığını çöz)
-            if (dumpVar && alVar) {
-                html = html.replace('- AL', '- ⚠️ DİP LİKİDİTE (BOS BEKLE)');
-                el.style.borderColor = '#f0b90b';
-                el.style.color = '#f0b90b';
-            } else if (pumpVar && satVar) {
-                html = html.replace('- SAT', '- ⚠️ TEPE LİKİDİTE (RED BEKLE)');
-                el.style.borderColor = '#f0b90b';
-                el.style.color = '#f0b90b';
-            } else if (alVar) {
-                html = html.replace('- AL', '- ✅ GÜÇLÜ AL (ONAYLI)');
-            } else if (satVar) {
-                html = html.replace('- SAT', '- ✅ GÜÇLÜ SAT (ONAYLI)');
-            }
-
-            el.innerHTML = html;
+    document.querySelectorAll('div, span').forEach(el => {
+        if (el.children.length === 0 && el.innerText && el.innerText.includes('GÜVEN') && !el.dataset.ok) {
+            el.dataset.ok = "1";
+            let t = el.innerHTML;
+            t = t.replace('Destek', 'Demand Zone + Likidite').replace('Direnç', 'Supply Zone + BOS');
+            el.innerHTML = t;
         }
     });
-}, 800);
+}, 1000);
 </script>
 
 </body></html>
