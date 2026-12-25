@@ -569,5 +569,60 @@ function uygulaRoiSira() {
 setInterval(uygulaRoiSira, 1000);
 </script>
 
+
+<script>
+(function() {
+    const FAPI = API_URL;
+
+    // 1. Geçmişte sahte ölçek hatasıyla (5x+ farkla) likide olan işlem varsa bakiyeyi düzelt
+    setTimeout(() => {
+        if (typeof history !== 'undefined' && Array.isArray(history)) {
+            let iade = 0;
+            history = history.filter(h => {
+                if (h.entryPrice && h.exitPrice && (h.entryPrice / h.exitPrice > 5 || h.exitPrice / h.entryPrice > 5)) {
+                    iade += Math.abs(parseFloat(h.pnl || 0));
+                    return false;
+                }
+                return true;
+            });
+            if (iade > 0 && typeof balance !== 'undefined') {
+                balance += iade;
+                if (typeof saveState === 'function') saveState();
+                if (typeof renderPositions === 'function') renderPositions();
+            }
+        }
+    }, 1500);
+
+    // 2. Orijinal openTrade fonksiyonunu canlı Binance Futures fiyatıyla sarmala
+    const bekle = setInterval(() => {
+        if (typeof window.openTrade === 'function' && !window.openTrade._korumali) {
+            const orijinalOpenTrade = window.openTrade;
+            window.openTrade = async function(side) {
+                const sym = (typeof currentSymbol !== 'undefined') ? currentSymbol : document.getElementById('d-sym')?.innerText;
+                if (sym) {
+                    try {
+                        const r = await fetch(FAPI + 'ticker/price?symbol=' + sym);
+                        const d = await r.json();
+                        const gercekFiyat = parseFloat(d.price);
+                        if (gercekFiyat > 0) {
+                            if (typeof currentPrice !== 'undefined') window.currentPrice = gercekFiyat;
+                            if (typeof allSymbols !== 'undefined' && Array.isArray(allSymbols)) {
+                                const item = allSymbols.find(x => x.symbol === sym);
+                                if (item) item.lastPrice = String(gercekFiyat);
+                            }
+                            const prcEl = document.getElementById('d-prc') || document.querySelector('[id*="Price"]');
+                            if (prcEl) prcEl.innerText = '$' + gercekFiyat;
+                        }
+                    } catch (e) {}
+                }
+                return orijinalOpenTrade.apply(this, arguments);
+            };
+            window.openTrade._korumali = true;
+            clearInterval(bekle);
+        }
+    }, 300);
+})();
+</script>
+
 </body>
 </html>
