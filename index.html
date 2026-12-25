@@ -570,57 +570,89 @@ setInterval(uygulaRoiSira, 1000);
 </script>
 
 
+
+
+
 <script>
 (function() {
     const FAPI = API_URL;
 
-    // 1. Geçmişte sahte ölçek hatasıyla (5x+ farkla) likide olan işlem varsa bakiyeyi düzelt
+    // 1. Sahte olcek / eski coin fiyatiyla likide olmus gecmis islemleri temizle ve bakiyeyi iade et
     setTimeout(() => {
-        if (typeof history !== 'undefined' && Array.isArray(history)) {
-            let iade = 0;
-            history = history.filter(h => {
-                if (h.entryPrice && h.exitPrice && (h.entryPrice / h.exitPrice > 5 || h.exitPrice / h.entryPrice > 5)) {
-                    iade += Math.abs(parseFloat(h.pnl || 0));
-                    return false;
-                }
-                return true;
-            });
-            if (iade > 0 && typeof balance !== 'undefined') {
-                balance += iade;
-                if (typeof saveState === 'function') saveState();
-                if (typeof renderPositions === 'function') renderPositions();
-            }
-        }
-    }, 1500);
-
-    // 2. Orijinal openTrade fonksiyonunu canlı Binance Futures fiyatıyla sarmala
-    const bekle = setInterval(() => {
-        if (typeof window.openTrade === 'function' && !window.openTrade._korumali) {
-            const orijinalOpenTrade = window.openTrade;
-            window.openTrade = async function(side) {
-                const sym = (typeof currentSymbol !== 'undefined') ? currentSymbol : document.getElementById('d-sym')?.innerText;
-                if (sym) {
-                    try {
-                        const r = await fetch(FAPI + 'ticker/price?symbol=' + sym);
-                        const d = await r.json();
-                        const gercekFiyat = parseFloat(d.price);
-                        if (gercekFiyat > 0) {
-                            if (typeof currentPrice !== 'undefined') window.currentPrice = gercekFiyat;
-                            if (typeof allSymbols !== 'undefined' && Array.isArray(allSymbols)) {
-                                const item = allSymbols.find(x => x.symbol === sym);
-                                if (item) item.lastPrice = String(gercekFiyat);
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                const raw = localStorage.getItem(k);
+                if (raw && raw.includes('PLAYUSDT') && raw.includes('0.3721')) {
+                    let obj = JSON.parse(raw);
+                    if (obj.history && Array.isArray(obj.history)) {
+                        let iade = 0;
+                        obj.history = obj.history.filter(h => {
+                            const ep = parseFloat(h.entryPrice || h.entry || 0);
+                            const xp = parseFloat(h.exitPrice || h.exit || 0);
+                            if (ep > 0 && xp > 0 && (ep / xp > 1.5 || xp / ep > 1.5)) {
+                                iade += Math.abs(parseFloat(h.pnl || 0));
+                                return false;
                             }
-                            const prcEl = document.getElementById('d-prc') || document.querySelector('[id*="Price"]');
-                            if (prcEl) prcEl.innerText = '$' + gercekFiyat;
+                            return true;
+                        });
+                        if (iade > 0 && typeof obj.balance === 'number') {
+                            obj.balance += iade;
+                            localStorage.setItem(k, JSON.stringify(obj));
+                            location.reload();
+                            return;
                         }
-                    } catch (e) {}
+                    }
                 }
-                return orijinalOpenTrade.apply(this, arguments);
-            };
-            window.openTrade._korumali = true;
-            clearInterval(bekle);
+            }
+        } catch (e) {}
+    }, 800);
+
+    // 2. Satin al / Sat butonuna basildigi an once gercek Binance Futures fiyatini zorla cek
+    window._gercekIslemOnayli = false;
+    document.addEventListener('click', async function(e) {
+        const btn = e.target.closest('button');
+        if (!btn || window._gercekIslemOnayli) return;
+        const txt = (btn.innerText || '').trim();
+        if (txt === 'Satın al' || txt === 'Sat') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            // Ekrandaki aktif coini "Bakiye (BMTUSDT)" metninden kesin olarak oku
+            const bakiyeEl = Array.from(document.querySelectorAll('div, span, small')).find(el => el.innerText && el.innerText.includes('Bakiye ('));
+            const m = bakiyeEl ? bakiyeEl.innerText.match(/Bakiye\s*\(([A-Z0-9]+)\)/) : null;
+            const aktifSym = m ? m[1] : (typeof currentSymbol !== 'undefined' ? currentSymbol : '');
+
+            if (aktifSym) {
+                btn.style.opacity = '0.6';
+                try {
+                    const res = await fetch(FAPI + 'ticker/price?symbol=' + aktifSym);
+                    const data = await res.json();
+                    const canliFiyat = parseFloat(data.price);
+                    if (canliFiyat > 0) {
+                        // Kod icindeki tum olasi fiyat ve sembol degiskenlerini canli Futures fiyatiyla guncelle
+                        if (typeof currentSymbol !== 'undefined') currentSymbol = aktifSym;
+                        if (typeof currentPrice !== 'undefined') currentPrice = canliFiyat;
+                        if (typeof selectedSymbol !== 'undefined') selectedSymbol = aktifSym;
+                        if (typeof allSymbols !== 'undefined' && Array.isArray(allSymbols)) {
+                            const kayit = allSymbols.find(x => x.symbol === aktifSym);
+                            if (kayit) kayit.lastPrice = String(canliFiyat);
+                        }
+                        if (typeof mkts !== 'undefined' && Array.isArray(mkts)) {
+                            const kayit2 = mkts.find(x => x.symbol === aktifSym);
+                            if (kayit2) kayit2.lastPrice = String(canliFiyat);
+                        }
+                    }
+                } catch (err) {}
+                btn.style.opacity = '1';
+            }
+
+            // Simdi gercek fiyatla orijinal tiklamayi tetikle
+            window._gercekIslemOnayli = true;
+            btn.click();
+            setTimeout(() => { window._gercekIslemOnayli = false; }, 300);
         }
-    }, 300);
+    }, true);
 })();
 </script>
 
