@@ -587,4 +587,19 @@ document.addEventListener('click', function(e) {
         }
     }, 300);
 })();
+</script><script>
+setInterval(function(){
+    if(typeof demoData !== 'undefined' && Array.isArray(demoData.positions) && typeof allPrices !== 'undefined'){
+        [...demoData.positions].forEach(function(p){
+            var cur = allPrices[p.symbol];
+            if(!cur || !p.entry || !p.margin) return;
+            var diff = p.side === 'LONG' ? (cur - p.entry) / p.entry : (p.entry - cur) / p.entry;
+            var pnl = diff * p.size;
+            var roi = (pnl / p.margin) * 100;
+            if(roi <= -95 && typeof closePosition === 'function'){
+                closePosition(p.id);
+            }
+        });
+    }
+}, 1000);
 </script></body></html>
