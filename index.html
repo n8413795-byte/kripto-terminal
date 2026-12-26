@@ -714,7 +714,7 @@ setInterval(function(){
 })();
 </script><script>
 setInterval(function(){
-    const sp = document.getElementById('tab-stat') || document.querySelector('[id*="stat"]');
+    const sp = document.getElementById('tab-stat') || document.getElementById('statView') || Array.from(document.querySelectorAll('div')).find(d => d.id !== 'st-stat' && d.innerText && d.innerText.includes('Günlük sonuçlar'));
     if(!sp || typeof demoData === 'undefined' || !Array.isArray(demoData.history)) return;
     let box = document.getElementById('proAdvStats');
     if(!box){
