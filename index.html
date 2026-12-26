@@ -506,7 +506,7 @@ document.addEventListener('click', function(e) {
             const orijinalOpen = window.openPosition;
             window.openPosition = async function(side){
                 try{
-                    const r = await fetch('https://binance.com' + currentSymbol);
+                    const r = await fetch('https://fapi.' + 'https://binance.com' + currentSymbol);
                     const d = await r.json();
                     if(d && d.price){
                         const gercekFiyat = parseFloat(d.price);
