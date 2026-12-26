@@ -6,42 +6,41 @@
     const minL=Math.min(...recent.map(c=>c.low));
     const rng=maxH-minL||curP*0.01;
     const tol=rng*0.012;
-    const minGap=rng*0.09;
+    const minGap=rng*0.10;
 
-    let swings=[];
-    for(let i=3;i<recent.length-2;i++){
+    // Sadece gerçek dönüş noktalarını (Swing High ve Swing Low ayrı ayrı) bul
+    let highSwings=[], lowSwings=[];
+    for(let i=4;i<recent.length-2;i++){
         let h=recent[i].high,l=recent[i].low,isH=true,isL=true;
-        for(let j=i-3;j<=i+2;j++){
+        for(let j=i-4;j<=i+2;j++){
             if(recent[j].high>h)isH=false;
             if(recent[j].low<l)isL=false;
         }
-        if(isH)swings.push({p:h,idx:i});
-        if(isL)swings.push({p:l,idx:i});
+        if(isH)highSwings.push({p:h,idx:i});
+        if(isL)lowSwings.push({p:l,idx:i});
     }
 
-    let zones=[];
-    swings.forEach(s=>{
-        let found=zones.find(z=>Math.abs(z.p-s.p)<=tol);
-        if(found){
-            if(Math.abs(s.idx-found.lastIdx)>=4){
-                found.p=(found.p*found.hits+s.p)/(found.hits+1);
-                found.hits++;
-                found.lastIdx=s.idx;
+    const buildZones=(swings)=>{
+        let zones=[];
+        swings.forEach(s=>{
+            let found=zones.find(z=>Math.abs(z.p-s.p)<=tol);
+            if(found){
+                if(Math.abs(s.idx-found.lastIdx)>=5){
+                    found.p=(found.p*found.hits+s.p)/(found.hits+1);
+                    found.hits++;
+                    found.lastIdx=s.idx;
+                }
+            }else{
+                zones.push({p:s.p,hits:1,lastIdx:s.idx});
             }
-        }else{
-            zones.push({p:s.p,hits:1,lastIdx:s.idx});
-        }
-    });
-
-    zones.forEach(z=>{
-        let dist=Math.abs(z.p-curP)/rng;
-        z.score=(z.hits*16)+(z.lastIdx/recent.length)*12-(dist*18);
-    });
-
-    const pickLevels=(arr)=>{
-        arr.sort((a,b)=>b.score-a.score);
+        });
+        zones.forEach(z=>{
+            let dist=Math.abs(z.p-curP)/rng;
+            z.score=(z.hits*20)+(z.lastIdx/recent.length)*12-(dist*14);
+        });
+        zones.sort((a,b)=>b.score-a.score);
         let chosen=[];
-        for(let z of arr){
+        for(let z of zones){
             if(chosen.every(c=>Math.abs(c.p-z.p)>=minGap)){
                 chosen.push(z);
                 if(chosen.length===2)break;
@@ -50,8 +49,10 @@
         return chosen;
     };
 
-    const resList=pickLevels(zones.filter(z=>z.p>curP*1.0005));
-    const supList=pickLevels(zones.filter(z=>z.p<curP*0.9995));
+    // Dirençler sadece gerçek tepe (High Swing) noktalarından ve fiyatın üstünden seçilir
+    const resList=buildZones(highSwings.filter(s=>s.p>curP*1.001));
+    // Destekler sadece gerçek dip (Low Swing) noktalarından ve fiyatın altından seçilir
+    const supList=buildZones(lowSwings.filter(s=>s.p<curP*0.999));
 
     resList.forEach((z,idx)=>{
         priceLines.push(candleSeries.createPriceLine({
