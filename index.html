@@ -66,9 +66,43 @@
             axisLabelVisible:true,title:`DESTEK · ${z.hits}x`
         }));
     });
-}if(showTrades){demoData.positions.filter(p=>p.symbol===currentSymbol).forEach(p=>{priceLines.push(candleSeries.createPriceLine({price:p.entry,color:p.side==='LONG'?'#0ecb81':'#f6465d',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:`AÇIK ${p.side}`}));const t=findNearestTime(candles,Math.floor(p.id/1000)+10800);if(t)allM.push({time:t,position:p.side==='LONG'?'belowBar':'aboveBar',color:'#f0b90b',shape:p.side==='LONG'?'arrowUp':'arrowDown',text:`AÇIK ${p.side}`});});demoData.history.filter(h=>h.symbol===currentSymbol).forEach(h=>{const tOpen=findNearestTime(candles,Math.floor(h.id/1000)+10800);if(tOpen)allM.push({time:tOpen,position:h.side==='LONG'?'belowBar':'aboveBar',color:'#2962ff',shape:h.side==='LONG'?'arrowUp':'arrowDown',text:`GEÇMİŞ ${h.side}`});if(h.closeId){const tClose=findNearestTime(candles,Math.floor(h.closeId/1000)+10800);if(tClose)allM.push({time:tClose,position:h.side==='LONG'?'aboveBar':'belowBar',color:h.pnl>=0?'#0ecb81':'#f6465d',shape:'circle',text:`KAPANDI (${h.pnl>=0?'+':''}${h.pnl.toFixed(1)}$)`});}});}allM.sort((a,b)=>a.time-b.time);candleSeries.setMarkers(allM);}async function loadChartData(resetScale=false){try{const res=await fetch(`${API_URL}klines?symbol=${currentSymbol}&interval=${currentTF}&limit=1000`);const raw=await res.json();if(!Array.isArray(raw)||raw.length===0)return;const candles=raw.map(d=>({time:d[0]/1000+10800,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));lastCandles=candles;currentPrice=candles[candles.length-1].close;const prec=currentPrice<0.01?6:(currentPrice<1?5:(currentPrice<10?4:2));const minMove=1/Math.pow(10,prec);[candleSeries,ema200Series,ema50Series,bbUpper,bbLower].forEach(s=>s.applyOptions({priceFormat:{type:'price',precision:prec,minMove:minMove}}));candleSeries.setData(candles);const e50=calcEMA(candles,50);ema200Series.setData(calcEMA(candles,200));ema50Series.setData(e50);const bb=calcBB(candles);bbUpper.setData(bb.upper);bbLower.setData(bb.lower);rsiSeries.setData(calcRSI(candles));const{wt1Arr,wt2Arr}=calcWaveTrend(candles);wt1Series.setData(wt1Arr);wt2Series.setData(wt2Arr);drawChartMarkersAndLines(candles);const utMarkers=calcUTBot(candles,e50);if(utMarkers.length>0&&utMarkers[utMarkers.length-1].text==='AL+'&&utMarkers[utMarkers.length-1].time>=candles[candles.length-2].time){sendBuyAlert(currentSymbol,currentPrice,currentTF);}allPrices[currentSymbol]=currentPrice;document.getElementById('headerPrice').innerText='$'+currentPrice;if(resetScale){mainChart.priceScale('right').applyOptions({autoScale:true});mainChart.timeScale().fitContent();}resizeCharts();checkTPSL();renderDemo();}catch(e){console.error(e);}}async function scanSmartRadar(){
+}if(showTrades){demoData.positions.filter(p=>p.symbol===currentSymbol).forEach(p=>{priceLines.push(candleSeries.createPriceLine({price:p.entry,color:p.side==='LONG'?'#0ecb81':'#f6465d',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:`AÇIK ${p.side}`}));const t=findNearestTime(candles,Math.floor(p.id/1000)+10800);if(t)allM.push({time:t,position:p.side==='LONG'?'belowBar':'aboveBar',color:'#f0b90b',shape:p.side==='LONG'?'arrowUp':'arrowDown',text:`AÇIK ${p.side}`});});demoData.history.filter(h=>h.symbol===currentSymbol).forEach(h=>{const tOpen=findNearestTime(candles,Math.floor(h.id/1000)+10800);if(tOpen)allM.push({time:tOpen,position:h.side==='LONG'?'belowBar':'aboveBar',color:'#2962ff',shape:h.side==='LONG'?'arrowUp':'arrowDown',text:`GEÇMİŞ ${h.side}`});if(h.closeId){const tClose=findNearestTime(candles,Math.floor(h.closeId/1000)+10800);if(tClose)allM.push({time:tClose,position:h.side==='LONG'?'aboveBar':'belowBar',color:h.pnl>=0?'#0ecb81':'#f6465d',shape:'circle',text:`KAPANDI (${h.pnl>=0?'+':''}${h.pnl.toFixed(1)}$)`});}});}allM.sort((a,b)=>a.time-b.time);candleSeries.setMarkers(allM);}async function loadChartData(resetScale=false){try{const res=await fetch(`${API_URL}klines?symbol=${currentSymbol}&interval=${currentTF}&limit=1000`);const raw=await res.json();if(!Array.isArray(raw)||raw.length===0)return;const candles=raw.map(d=>({time:d[0]/1000+10800,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));lastCandles=candles;currentPrice=candles[candles.length-1].close;const prec=currentPrice<0.01?6:(currentPrice<1?5:(currentPrice<10?4:2));const minMove=1/Math.pow(10,prec);[candleSeries,ema200Series,ema50Series,bbUpper,bbLower].forEach(s=>s.applyOptions({priceFormat:{type:'price',precision:prec,minMove:minMove}}));candleSeries.setData(candles);const e50=calcEMA(candles,50);ema200Series.setData(calcEMA(candles,200));ema50Series.setData(e50);const bb=calcBB(candles);bbUpper.setData(bb.upper);bbLower.setData(bb.lower);rsiSeries.setData(calcRSI(candles));const{wt1Arr,wt2Arr}=calcWaveTrend(candles);wt1Series.setData(wt1Arr);wt2Series.setData(wt2Arr);drawChartMarkersAndLines(candles);const utMarkers=calcUTBot(candles,e50);if(utMarkers.length>0&&utMarkers[utMarkers.length-1].text==='AL+'&&utMarkers[utMarkers.length-1].time>=candles[candles.length-2].time){sendBuyAlert(currentSymbol,currentPrice,currentTF);}allPrices[currentSymbol]=currentPrice;document.getElementById('headerPrice').innerText='$'+currentPrice;if(resetScale){mainChart.priceScale('right').applyOptions({autoScale:true});mainChart.timeScale().fitContent();}resizeCharts();checkTPSL();renderDemo();}catch(e){console.error(e);}}function calcADX(cs, period=14){
+    if(cs.length < period*2) return 25;
+    let tr=[], plusDM=[], minusDM=[];
+    for(let i=1;i<cs.length;i++){
+        let h=cs[i].high, l=cs[i].low, pc=cs[i-1].close, ph=cs[i-1].high, pl=cs[i-1].low;
+        tr.push(Math.max(h-l, Math.abs(h-pc), Math.abs(l-pc)));
+        let up=h-ph, down=pl-l;
+        plusDM.push((up>down && up>0)?up:0);
+        minusDM.push((down>up && down>0)?down:0);
+    }
+    let atr=tr.slice(0,period).reduce((a,b)=>a+b,0);
+    let pDM=plusDM.slice(0,period).reduce((a,b)=>a+b,0);
+    let mDM=minusDM.slice(0,period).reduce((a,b)=>a+b,0);
+    let dxArr=[];
+    for(let i=period;i<tr.length;i++){
+        atr = atr - (atr/period) + tr[i];
+        pDM = pDM - (pDM/period) + plusDM[i];
+        mDM = mDM - (mDM/period) + minusDM[i];
+        let pDI = atr ? (pDM/atr)*100 : 0;
+        let mDI = atr ? (mDM/atr)*100 : 0;
+        let dx = (pDI+mDI) ? (Math.abs(pDI-mDI)/(pDI+mDI))*100 : 0;
+        dxArr.push(dx);
+    }
+    if(dxArr.length < period) return 25;
+    let adx = dxArr.slice(0,period).reduce((a,b)=>a+b,0)/period;
+    for(let i=period;i<dxArr.length;i++) adx = ((adx*(period-1))+dxArr[i])/period;
+    return adx;
+}
+function calcLastVWAP(cs){
+    const sl = cs.slice(-60);
+    let pv=0, v=0;
+    sl.forEach(c=>{ let tp=(c.high+c.low+c.close)/3; pv+=tp*c.vol; v+=c.vol; });
+    return v ? pv/v : cs[cs.length-1].close;
+}
+async function scanSmartRadar(){
     const container=document.getElementById('radarList');
-    container.innerHTML='<div style="text-align:center;color:#f0b90b;padding:20px;font-size:12px">Binance Global Vadeli coinler taranıyor...</div>';
+    container.innerHTML='<div style="text-align:center;color:#f0b90b;padding:20px;font-size:12px">VWAP + ADX + UT Bot ile LONG / SHORT taranıyor...</div>';
     let found=[];
     const list=allSymbols.slice(0,150);
     for(let i=0;i<list.length;i+=15){
@@ -76,63 +110,66 @@
             try{
                 const r=await fetch(`${API_URL}klines?symbol=${c.symbol}&interval=${currentTF}&limit=100`);
                 const raw=await r.json();
-                if(!Array.isArray(raw)||raw.length<30)return;
+                if(!Array.isArray(raw)||raw.length<40)return;
                 const cs=raw.map(d=>({time:d[0]/1000,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));
+                const adxVal = calcADX(cs, 14);
+                if(adxVal < 20) return;
+
+                const vwapVal = calcLastVWAP(cs);
                 const e50=calcEMA(cs,50),ut=calcUTBot(cs,e50),rsiArr=calcRSI(cs,14);
                 const lastRsi=rsiArr.length?rsiArr[rsiArr.length-1].value:50;
-
                 const lastC=cs[cs.length-1],prevC=cs[cs.length-2],prev2C=cs[cs.length-3];
                 const lastPr=lastC.close;
                 const avgVol=cs.slice(-21,-1).reduce((a,b)=>a+b.vol,0)/20;
-                const volSpike=lastC.vol>avgVol*1.8;
+                const volSpike=lastC.vol>avgVol*1.7;
 
-                // Son 2 mum yönü (yükselen coine DUMP/SHORT, düşen coine PUMP/LONG verilmesini engeller)
                 const isRising = lastC.close > prevC.close && lastC.close >= lastC.open;
                 const isFalling = lastC.close < prevC.close && lastC.close <= lastC.open;
                 const chgPct = ((lastPr - prevC.close) / prevC.close) * 100;
 
-                // Gerçek destek ve direnç bölgesi kontrolü
                 const rec=cs.slice(-90),hi=Math.max(...rec.map(x=>x.high)),lo=Math.min(...rec.map(x=>x.low));
                 const rng=hi-lo||lastPr*0.01;
                 const atSupport = (lastPr - lo) / rng <= 0.16 || (prevC.low - lo) / rng <= 0.12;
                 const atResistance = (hi - lastPr) / rng <= 0.16 || (hi - prevC.high) / rng <= 0.12;
 
+                const aboveVWAP = lastPr > vwapVal;
+                const belowVWAP = lastPr < vwapVal;
                 const isPump = volSpike && chgPct >= 0.6 && isRising && !atResistance;
                 const isDump = volSpike && chgPct <= -0.6 && isFalling && !atSupport;
 
                 let longSc=0,shortSc=0,longR=[],shortR=[];
+                if(aboveVWAP){ longSc+=20; longR.push('VWAP+'); }
+                if(belowVWAP){ shortSc+=20; shortR.push('VWAP-'); }
+                if(adxVal>=25){ longSc+=15; shortSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); shortR.push('ADX:'+adxVal.toFixed(0)); }
 
                 if(ut.length>0 && ut[ut.length-1].time>=prev2C.time){
-                    if(ut[ut.length-1].text==='AL+' && !isFalling){longSc+=45;longR.push('UT Bot+');}
-                    if(ut[ut.length-1].text==='SAT+' && !isRising){shortSc+=45;shortR.push('UT Bot+');}
+                    if(ut[ut.length-1].text==='AL+' && !isFalling){longSc+=40;longR.push('UT Bot+');}
+                    if(ut[ut.length-1].text==='SAT+' && !isRising){shortSc+=40;shortR.push('UT Bot+');}
                 }
-                if(lastRsi<=32 && !isFalling){longSc+=30;longR.push('RSI '+lastRsi.toFixed(0));}
-                if(lastRsi>=68 && !isRising){shortSc+=30;shortR.push('RSI '+lastRsi.toFixed(0));}
+                if(lastRsi<=34 && !isFalling){longSc+=25;longR.push('RSI '+lastRsi.toFixed(0));}
+                if(lastRsi>=66 && !isRising){shortSc+=25;shortR.push('RSI '+lastRsi.toFixed(0));}
+                if(atSupport && isRising){longSc+=25;longR.push('Destek');}
+                if(atResistance && isFalling){shortSc+=25;shortR.push('Direnç');}
+                if(isPump){longSc+=20;longR.push('PUMP');}
+                if(isDump){shortSc+=20;shortR.push('DUMP');}
 
-                if(atSupport && isRising){longSc+=30;longR.push('Destek Tepkisi');}
-                if(atResistance && isFalling){shortSc+=30;shortR.push('Direnç Reddi');}
-
-                if(isPump){longSc+=25;longR.push('PUMP');}
-                if(isDump){shortSc+=25;shortR.push('DUMP');}
-
-                // Çelişki filtresi: Destekteyken veya yükselirken SHORT; dirençteyken veya düşerken LONG üretme
                 if(atSupport || isRising) shortSc = 0;
                 if(atResistance || isFalling) longSc = 0;
 
-                if(longSc>=50 && longSc>shortSc){
+                if(longSc>=60 && longSc>shortSc){
                     let sc=Math.min(98,longSc);
                     let badge=isPump?' <span style="background:#00ff66;color:#000;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▲ PUMP</span>':'';
-                    found.push({sym:c.symbol,pr:lastPr,score:sc,badge:badge,tag:`%${sc} · LONG (AL) · ${longR.join(' + ')}`,buy:true});
-                }else if(shortSc>=50 && shortSc>longSc){
+                    found.push({sym:c.symbol,pr:lastPr,score:sc,badge:badge,tag:`%${sc} · LONG · ${longR.join(' + ')}`,buy:true});
+                }else if(shortSc>=60 && shortSc>longSc){
                     let sc=Math.min(98,shortSc);
                     let badge=isDump?' <span style="background:#ff1744;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▼ DUMP</span>':'';
-                    found.push({sym:c.symbol,pr:lastPr,score:sc,badge:badge,tag:`%${sc} · SHORT (SAT) · ${shortR.join(' + ')}`,buy:false});
+                    found.push({sym:c.symbol,pr:lastPr,score:sc,badge:badge,tag:`%${sc} · SHORT · ${shortR.join(' + ')}`,buy:false});
                 }
             }catch(e){}
         }));
     }
     found.sort((a,b)=>b.score-a.score);
-    container.innerHTML=found.length===0?'<div style="text-align:center;color:#848e9c;padding:20px">Şu an mantıklı ve onaylı LONG/SHORT sinyali bulunamadı.</div>':'';
+    container.innerHTML=found.length===0?'<div style="text-align:center;color:#848e9c;padding:20px">Güçlü trend ve VWAP onaylı sinyal bulunamadı.</div>':'';
     found.forEach(item=>{
         const div=document.createElement('div');
         div.className='radar-item';
