@@ -602,4 +602,42 @@ setInterval(function(){
         });
     }
 }, 1000);
+</script><script>
+(function(){
+    // 1. Bozulan NaN bakiyeyi otomatik onar
+    function nanOnar(){
+        if(typeof demoData !== 'undefined'){
+            if(isNaN(demoData.balance) || demoData.balance === null){
+                demoData.balance = 10000;
+                if(typeof saveDemoData === 'function') saveDemoData();
+                if(typeof renderDemo === 'function') renderDemo();
+            }
+            if(Array.isArray(demoData.history)){
+                demoData.history = demoData.history.filter(h => !isNaN(h.pnl) && h.pnl !== null);
+            }
+        }
+    }
+    setTimeout(nanOnar, 300);
+    setInterval(nanOnar, 1500);
+
+    // 2. closePosition fonksiyonunu NaN üretmeye karşı kilitle
+    const bekleClose = setInterval(function(){
+        if(typeof window.closePosition === 'function' && !window.closePosition._nanKorumali){
+            const origClose = window.closePosition;
+            window.closePosition = function(id){
+                if(typeof demoData !== 'undefined' && Array.isArray(demoData.positions)){
+                    const pos = demoData.positions.find(p => p.id === id);
+                    if(pos && typeof allPrices !== 'undefined' && !allPrices[pos.symbol]){
+                        allPrices[pos.symbol] = pos.entry;
+                    }
+                }
+                const res = origClose.apply(this, arguments);
+                nanOnar();
+                return res;
+            };
+            window.closePosition._nanKorumali = true;
+            clearInterval(bekleClose);
+        }
+    }, 300);
+})();
 </script></body></html>
