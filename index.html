@@ -753,6 +753,11 @@ setInterval(function(){
 setInterval(function(){
     const sp = document.getElementById('tab-stat') || document.getElementById('statView') || Array.from(document.querySelectorAll('div')).find(d => d.id !== 'st-stat' && d.innerText && d.innerText.includes('Günlük sonuçlar'));
     if(!sp || typeof demoData === 'undefined' || !Array.isArray(demoData.history)) return;
+    const statBtn = document.getElementById('st-stat');
+    const statAktif = statBtn && (statBtn.classList.contains('active') || statBtn.style.borderBottomColor || statBtn.style.color === 'rgb(240, 185, 11)');
+    const eskiBox = document.getElementById('proAdvStats');
+    if(eskiBox) eskiBox.style.display = statAktif ? 'block' : 'none';
+    if(!statAktif) return;
     let box = document.getElementById('proAdvStats');
     if(!box){
         box = document.createElement('div'); box.id = 'proAdvStats';
