@@ -773,4 +773,78 @@ setInterval(function(){
 
     box.innerHTML = '<div style="font-size:12px;font-weight:bold;color:#f0b90b;margin-bottom:8px;">📊 Gelişmiş Performans Analizi</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;"><div style="background:#0b0e11;padding:8px;border-radius:6px;"><span style="color:#848e9c;">Kâr Faktörü (PF)</span><div style="font-weight:bold;color:#00ff66;font-size:14px;">'+pf+'</div></div><div style="background:#0b0e11;padding:8px;border-radius:6px;"><span style="color:#848e9c;">En Yüksek Kâr</span><div style="font-weight:bold;color:#00ff66;font-size:14px;">+$'+maxW+'</div></div><div style="background:#0b0e11;padding:8px;border-radius:6px;"><span style="color:#848e9c;">Ort. Kâr / Zarar</span><div style="font-weight:bold;"><span style="color:#00ff66;">+$'+aWin+'</span> / <span style="color:#ff1744;">$'+aLoss+'</span></div></div><div style="background:#0b0e11;padding:8px;border-radius:6px;"><span style="color:#848e9c;">En Kârlı Coin</span><div style="font-weight:bold;color:#eaecef;">'+topC+' (<span style="color:'+(topP>=0?'#00ff66':'#ff1744')+'">$'+topP.toFixed(1)+'</span>)</div></div></div>';
 }, 1500);
+</script><script>
+(function(){
+    // Tümünü Kapat butonunu sıfırdan, NaN ihtimali olmadan güvenli çalıştır
+    window.guvenliTumunuKapat = async function(){
+        if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || demoData.positions.length === 0) return;
+
+        // 1. Önce Binance Global Futures'tan tüm anlık fiyatları tek seferde çek
+        try{
+            const r = await fetch('https://fapi.' + 'https://binance.com');
+            const arr = await r.json();
+            if(Array.isArray(arr) && typeof allPrices !== 'undefined'){
+                arr.forEach(item => {
+                    const pr = parseFloat(item.price);
+                    if(pr > 0) allPrices[item.symbol] = pr;
+                });
+            }
+        }catch(e){}
+
+        let toplamIade = 0;
+        const bugun = new Date().toISOString().slice(0, 10);
+
+        // 2. Her pozisyonu NaN kontrolünden geçirerek güvenli hesapla
+        demoData.positions.forEach(p => {
+            const giris = parseFloat(p.entry) || 0;
+            const cikis = (typeof allPrices !== 'undefined' && parseFloat(allPrices[p.symbol]) > 0) ? parseFloat(allPrices[p.symbol]) : giris;
+            const kaldirac = parseFloat(p.lev) || 15;
+            let marjin = parseFloat(p.margin);
+            let buyukluk = parseFloat(p.size);
+
+            if(isNaN(marjin) || marjin <= 0) marjin = (!isNaN(buyukluk) && buyukluk > 0) ? (buyukluk / kaldirac) : 100;
+            if(isNaN(buyukluk) || buyukluk <= 0) buyukluk = marjin * kaldirac;
+
+            let pnl = 0;
+            if(giris > 0 && cikis > 0){
+                const yon = (p.side === 'LONG' || p.side === 'BUY') ? 1 : -1;
+                pnl = ((cikis - giris) / giris) * buyukluk * yon;
+            }
+            if(isNaN(pnl) || !isFinite(pnl)) pnl = 0;
+
+            const roi = marjin > 0 ? (pnl / marjin) * 100 : 0;
+            toplamIade += (marjin + pnl);
+
+            if(!Array.isArray(demoData.history)) demoData.history = [];
+            demoData.history.unshift({
+                symbol: p.symbol || 'USDT',
+                side: p.side || 'LONG',
+                lev: kaldirac,
+                entry: giris,
+                exit: cikis,
+                pnl: Number(pnl.toFixed(2)),
+                roi: Number(roi.toFixed(2)),
+                reason: 'Tümünü Kapat',
+                date: bugun
+            });
+        });
+
+        // 3. Pozisyonları boşalt ve bakiyeyi güvenli güncelle
+        demoData.positions = [];
+        const mevcutBakiye = (typeof demoData.balance === 'number' && !isNaN(demoData.balance)) ? demoData.balance : 10000;
+        demoData.balance = Number((mevcutBakiye + toplamIade).toFixed(2));
+
+        if(typeof saveDemoData === 'function') saveDemoData();
+        if(typeof renderDemo === 'function') renderDemo();
+        if(typeof showToast === 'function') showToast('✅ Tüm pozisyonlar güvenle kapatıldı!');
+    };
+
+    // Butonun tıklama olayını her zaman yeni fonksiyona bağla
+    setInterval(function(){
+        const btn = document.getElementById('btnCloseAllPro');
+        if(btn && btn.onclick !== window.guvenliTumunuKapat){
+            btn.onclick = window.guvenliTumunuKapat;
+        }
+    }, 400);
+})();
 </script></body></html>
