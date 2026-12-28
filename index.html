@@ -969,27 +969,6 @@ setInterval(function(){
         if(typeof showToast === 'function') showToast('✂️ ' + p.symbol + ' pozisyonunun %50 kısmı kapatıldı!');
     };
 
-    // Pozisyon kartlarındaki Kapat butonunun yanına %50 butonu ekle
-    setInterval(function(){
-        if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions)) return;
-        const kartlar = document.querySelectorAll('#positionsList > div');
-        kartlar.forEach((kart, idx) => {
-            const p = demoData.positions[idx];
-            if(!p || kart.querySelector('.btn-half-close')) return;
-            const kapatBtn = Array.from(kart.querySelectorAll('button')).find(b => b.innerText.trim() === 'Kapat');
-            if(kapatBtn && kapatBtn.parentElement){
-                kapatBtn.parentElement.style.display = 'flex';
-                kapatBtn.parentElement.style.gap = '4px';
-                kapatBtn.parentElement.style.flexWrap = 'nowrap';
-                const b50 = document.createElement('button');
-                b50.className = 'btn-half-close';
-                b50.innerText = '%50';
-                b50.style.cssText = 'background:#2b3139;color:#f0b90b;border:1px solid #474d57;padding:4px 7px;border-radius:5px;font-size:11px;font-weight:bold;cursor:pointer;';
-                b50.onclick = function(){ window.kismiKapatFn(p.id); };
-                kapatBtn.parentElement.insertBefore(b50, kapatBtn);
-            }
-        });
-    }, 500);
 })();
 </script><script>
 (function(){
