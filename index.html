@@ -807,12 +807,12 @@ setInterval(function(){
     const h = demoData.history;
     if(!h.length){ box.innerHTML = '<div style="font-size:12px;color:#848e9c;text-align:center;">Detaylı analiz için kapanmış işlem bekleniyor.</div>'; return; }
     const wins = h.filter(x => x.pnl > 0), losses = h.filter(x => x.pnl <= 0);
-    const gWin = wins.reduce((s, x) => s + x.pnl, 0), gLoss = Math.abs(losses.reduce((s, x) => s + x.pnl, 0));
+    const gWin = wins.reduce((s, x) => s + x.netPnl, 0), gLoss = Math.abs(losses.reduce((s, x) => s + x.netPnl, 0));
     const pf = gLoss > 0 ? (gWin / gLoss).toFixed(2) : (gWin > 0 ? '∞' : '0.00');
     const aWin = wins.length ? (gWin / wins.length).toFixed(2) : '0.00';
     const aLoss = losses.length ? (-gLoss / losses.length).toFixed(2) : '0.00';
-    const maxW = h.reduce((m, x) => x.pnl > m ? x.pnl : m, 0).toFixed(2);
-    const cm = {}; h.forEach(x => { cm[x.symbol] = (cm[x.symbol] || 0) + x.pnl; });
+    const maxW = h.reduce((m, x) => x.netPnl > m ? x.netPnl : m, 0).toFixed(2);
+    const cm = {}; h.forEach(x => { cm[x.symbol] = (cm[x.symbol] || 0) + x.netPnl; });
     let topC = '-', topP = -999999;
     Object.keys(cm).forEach(k => { if(cm[k] > topP){ topP = cm[k]; topC = k; } });
 
