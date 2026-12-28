@@ -625,21 +625,6 @@ document.addEventListener('click', function(e) {
     }, 300);
 })();
 </script><script>
-setInterval(function(){
-    if(typeof demoData !== 'undefined' && Array.isArray(demoData.positions) && typeof allPrices !== 'undefined'){
-        [...demoData.positions].forEach(function(p){
-            var cur = allPrices[p.symbol];
-            if(!cur || !p.entry || !p.margin) return;
-            var diff = p.side === 'LONG' ? (cur - p.entry) / p.entry : (p.entry - cur) / p.entry;
-            var pnl = diff * p.size;
-            var roi = (pnl / p.margin) * 100;
-            if(roi <= -95 && typeof closePosition === 'function'){
-                closePosition(p.id);
-            }
-        });
-    }
-}, 1000);
-</script><script>
 (function(){
     // 1. Bozulan NaN bakiyeyi otomatik onar
     function nanOnar(){
@@ -780,75 +765,37 @@ setInterval(function(){
 }, 1500);
 </script><script>
 (function(){
-    // Tümünü Kapat butonunu sıfırdan, NaN ihtimali olmadan güvenli çalıştır
-    window.guvenliTumunuKapat = async function(){
+    // Geçmişteki bozuk (NaN% ROI veya undefinedx) satırları temizle
+    setTimeout(function(){
+        if(typeof demoData !== 'undefined' && Array.isArray(demoData.history)){
+            const onceki = demoData.history.length;
+            demoData.history = demoData.history.filter(h =>
+                h && typeof h.netPnl === 'number' && !isNaN(h.netPnl) && h.leverage !== undefined
+            );
+            if(demoData.history.length !== onceki){
+                if(typeof saveDemoData === 'function') saveDemoData();
+                if(typeof renderDemo === 'function') renderDemo();
+            }
+        }
+    }, 400);
+
+    // Orijinal closePosition(id, pnl, reason) fonksiyonunu doğru parametrelerle çağıran Tümünü Kapat
+    window.orijinalTumunuKapat = function(){
         if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || demoData.positions.length === 0) return;
-
-        // 1. Önce Binance Global Futures'tan tüm anlık fiyatları tek seferde çek
-        try{
-            const r = await fetch('https://fapi.' + 'https://binance.com');
-            const arr = await r.json();
-            if(Array.isArray(arr) && typeof allPrices !== 'undefined'){
-                arr.forEach(item => {
-                    const pr = parseFloat(item.price);
-                    if(pr > 0) allPrices[item.symbol] = pr;
-                });
+        const liste = [...demoData.positions];
+        liste.forEach(function(p){
+            const pr = (typeof allPrices !== 'undefined' && allPrices[p.symbol]) ? allPrices[p.symbol] : p.entry;
+            const pnl = (p.side === 'LONG') ? ((pr - p.entry) / p.entry) * p.size : ((p.entry - pr) / p.entry) * p.size;
+            if(typeof closePosition === 'function'){
+                closePosition(p.id, isNaN(pnl) ? 0 : pnl, 'Tümünü Kapat');
             }
-        }catch(e){}
-
-        let toplamIade = 0;
-        const bugun = new Date().toISOString().slice(0, 10);
-
-        // 2. Her pozisyonu NaN kontrolünden geçirerek güvenli hesapla
-        demoData.positions.forEach(p => {
-            const giris = parseFloat(p.entry) || 0;
-            const cikis = (typeof allPrices !== 'undefined' && parseFloat(allPrices[p.symbol]) > 0) ? parseFloat(allPrices[p.symbol]) : giris;
-            const kaldirac = parseFloat(p.lev) || 15;
-            let marjin = parseFloat(p.margin);
-            let buyukluk = parseFloat(p.size);
-
-            if(isNaN(marjin) || marjin <= 0) marjin = (!isNaN(buyukluk) && buyukluk > 0) ? (buyukluk / kaldirac) : 100;
-            if(isNaN(buyukluk) || buyukluk <= 0) buyukluk = marjin * kaldirac;
-
-            let pnl = 0;
-            if(giris > 0 && cikis > 0){
-                const yon = (p.side === 'LONG' || p.side === 'BUY') ? 1 : -1;
-                pnl = ((cikis - giris) / giris) * buyukluk * yon;
-            }
-            if(isNaN(pnl) || !isFinite(pnl)) pnl = 0;
-
-            const roi = marjin > 0 ? (pnl / marjin) * 100 : 0;
-            toplamIade += (marjin + pnl);
-
-            if(!Array.isArray(demoData.history)) demoData.history = [];
-            demoData.history.unshift({
-                symbol: p.symbol || 'USDT',
-                side: p.side || 'LONG',
-                lev: kaldirac,
-                entry: giris,
-                exit: cikis,
-                pnl: Number(pnl.toFixed(2)),
-                roi: Number(roi.toFixed(2)),
-                reason: 'Tümünü Kapat',
-                date: bugun
-            });
         });
-
-        // 3. Pozisyonları boşalt ve bakiyeyi güvenli güncelle
-        demoData.positions = [];
-        const mevcutBakiye = (typeof demoData.balance === 'number' && !isNaN(demoData.balance)) ? demoData.balance : 10000;
-        demoData.balance = Number((mevcutBakiye + toplamIade).toFixed(2));
-
-        if(typeof saveDemoData === 'function') saveDemoData();
-        if(typeof renderDemo === 'function') renderDemo();
-        if(typeof showToast === 'function') showToast('✅ Tüm pozisyonlar güvenle kapatıldı!');
     };
 
-    // Butonun tıklama olayını her zaman yeni fonksiyona bağla
     setInterval(function(){
         const btn = document.getElementById('btnCloseAllPro');
-        if(btn && btn.onclick !== window.guvenliTumunuKapat){
-            btn.onclick = window.guvenliTumunuKapat;
+        if(btn && btn.onclick !== window.orijinalTumunuKapat){
+            btn.onclick = window.orijinalTumunuKapat;
         }
     }, 400);
 })();
