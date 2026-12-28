@@ -1059,4 +1059,35 @@ setInterval(function(){
     setInterval(() => mtfGuncelle(false), 1500);
     setInterval(() => mtfGuncelle(true), 20000);
 })();
+</script><script>
+(function(){
+    setInterval(function(){
+        if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions)) return;
+        const acikMap = {};
+        demoData.positions.forEach(p => {
+            if(p && p.symbol) acikMap[p.symbol] = (p.side === 'LONG' || p.side === 'BUY') ? 'LONG' : 'SHORT';
+        });
+
+        document.querySelectorAll('#radarList .radar-item').forEach(row => {
+            const strongEl = row.querySelector('strong');
+            if(!strongEl) return;
+            const sym = strongEl.innerText.trim();
+            const yon = acikMap[sym];
+            let badge = row.querySelector('.radar-open-badge');
+
+            if(yon){
+                const hedefYazi = '📌 İŞLEMDE (' + yon + ')';
+                if(!badge){
+                    badge = document.createElement('span');
+                    badge.className = 'radar-open-badge';
+                    badge.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:bold;background:#f0b90b22;color:#f0b90b;border:1px solid #f0b90b66;vertical-align:middle;';
+                    strongEl.insertAdjacentElement('afterend', badge);
+                }
+                if(badge.innerText !== hedefYazi) badge.innerText = hedefYazi;
+            }else if(badge){
+                badge.remove();
+            }
+        });
+    }, 600);
+})();
 </script></body></html>
