@@ -925,4 +925,43 @@ setInterval(function(){
     }
     setInterval(hizliButonlariKur, 600);
 })();
+</script><script>
+setInterval(function(){
+    if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || typeof allPrices === 'undefined') return;
+    const kartlar = document.querySelectorAll('#positionsList > div, .pos-card');
+    if(!kartlar.length) return;
+
+    demoData.positions.forEach((p, idx) => {
+        const kart = kartlar[idx];
+        if(!kart) return;
+        const cur = allPrices[p.symbol] || p.entry;
+        const yon = (p.side === 'LONG') ? 1 : -1;
+        const pnl = ((cur - p.entry) / p.entry) * p.size * yon;
+        const roi = p.margin ? (pnl / p.margin) * 100 : 0;
+
+        let rozet = kart.querySelector('.trailing-badge');
+        if(roi >= 20 || p.beAktif){
+            if(!rozet){
+                rozet = document.createElement('span');
+                rozet.className = 'trailing-badge';
+                rozet.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:bold;vertical-align:middle;';
+                const baslik = kart.querySelector('strong') || kart.firstElementChild;
+                if(baslik) baslik.appendChild(rozet);
+            }
+            if(roi >= 30){
+                rozet.innerText = '🚀 İz Süren Stop Aktif';
+                rozet.style.background = '#00ff6622';
+                rozet.style.color = '#00ff66';
+                rozet.style.border = '1px solid #00ff6655';
+            }else{
+                rozet.innerText = '🛡️ Başabaş Aktif';
+                rozet.style.background = '#f0b90b22';
+                rozet.style.color = '#f0b90b';
+                rozet.style.border = '1px solid #f0b90b55';
+            }
+        }else if(rozet){
+            rozet.remove();
+        }
+    });
+}, 800);
 </script></body></html>
