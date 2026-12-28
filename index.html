@@ -173,7 +173,7 @@ async function scanSmartRadar(){
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
                     /* RADAR_SD_ERKEN_V1 */
                 if(atSupport && isRising){ longSc+=25; longR.push('🛡️ Destek Sekmesi'); }
-                if(atResistance && !isPump){ longSc-=35; longR.push('⚠️ Direnç Riski'); }
+                if(atResistance && !isPump){ longSc-=20; longR.push('⚠️ Direnç Riski'); }
                 else if((hi - lastPr) / rng <= 0.28 && !isPump){ longSc-=15; longR.push('Direnç Yakın'); }
                 if(!atResistance && isRising && lastC.vol > avgVol * 1.25 && chgPct > 0.15 && chgPct < 1.25){ longSc+=20; longR.push('⚡ ERKEN LONG'); }
                 
@@ -188,7 +188,7 @@ async function scanSmartRadar(){
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='SAT+'){ shortSc+=30; shortR.push('UT Bot+'); }
                     if(lastRsi>=52 && isFalling){ shortSc+=15; shortR.push('RSI '+lastRsi.toFixed(0)); }
                     if(atResistance && isFalling){ shortSc+=25; shortR.push('🛡️ Direnç Reddi'); }
-                if(atSupport && !isDump){ shortSc-=35; shortR.push('⚠️ Destek Riski'); }
+                if(atSupport && !isDump){ shortSc-=20; shortR.push('⚠️ Destek Riski'); }
                 else if((lastPr - lo) / rng <= 0.28 && !isDump){ shortSc-=15; shortR.push('Destek Yakın'); }
                 if(!atSupport && isFalling && lastC.vol > avgVol * 1.25 && chgPct < -0.15 && chgPct > -1.25){ shortSc+=20; shortR.push('⚡ ERKEN SHORT'); }
                 
@@ -1330,6 +1330,30 @@ setInterval(function(){
     }
   } catch(e){}
 }, 1000);
+</script>
+
+
+<script>
+/* OTO_SL_KORUMA_V1 */
+setInterval(function(){
+  try {
+    if (typeof demoData !== 'undefined' && Array.isArray(demoData.positions)) {
+      var guncellendi = false;
+      demoData.positions.forEach(function(p){
+        if (!p.sl || Number(p.sl) <= 0) {
+          var lev = Number(p.leverage || 10);
+          var ent = Number(p.entry || 0);
+          if (ent > 0) {
+            var mesafe = 0.60 / lev;
+            p.sl = p.side === 'BUY' ? Number((ent * (1 - mesafe)).toFixed(6)) : Number((ent * (1 + mesafe)).toFixed(6));
+            guncellendi = true;
+          }
+        }
+      });
+      if (guncellendi && typeof saveDemoData === 'function') saveDemoData();
+    }
+  } catch(e){}
+}, 1200);
 </script>
 
 </body></html>
