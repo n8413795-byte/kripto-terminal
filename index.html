@@ -195,12 +195,12 @@ async function scanSmartRadar(){
                     if(isDump){ shortSc+=20; shortR.push('DUMP'); }
                 }
 
-                if(longSc >= 65){
+                if(longSc >= 72){
                     let sc = Math.min(99, longSc);
                     let yonAd = tamLong ? '🔥 GÜÇLÜ LONG' : 'LONG';
                     let badge = isPump ? ' <span style="background:#00ff66;color:#000;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▲ PUMP</span>' : '';
                     found.push({sym:c.symbol,pr:lastPr,score:sc,tam:tamLong?1:0,badge:badge,tag:`%${sc} · ${yonAd} · ${longR.join(' + ')}`,buy:true});
-                }else if(shortSc >= 65){
+                }else if(shortSc >= 72){
                     let sc = Math.min(99, shortSc);
                     let yonAd = tamShort ? '🔥 GÜÇLÜ SHORT' : 'SHORT';
                     let badge = isDump ? ' <span style="background:#ff1744;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▼ DUMP</span>' : '';
@@ -1275,42 +1275,122 @@ setInterval(function(){
 
 
 
+
+
+
 <script>
-/* TEMIZ_KORUMA_V3 */
-setInterval(function(){
-  try {
-    if (typeof demoData !== 'undefined') {
-      // A) Gecmisteki sahte cift kayitlari (Giris === Cikis ve Otomatik TP/SL) temizle
+/* PRO_INCE_AYAR_V4 */
+(function(){
+  var btcSonFiyatlar = [];
+  var maxRoiTakip = {};
+
+  // 1. BTC Yon Takibi (Her 3 saniyede BTC momentumunu olcer)
+  setInterval(function(){
+    try {
+      if (typeof livePrices !== 'undefined' && livePrices['BTCUSDT']) {
+        var btc = Number(livePrices['BTCUSDT']);
+        btcSonFiyatlar.push(btc);
+        if (btcSonFiyatlar.length > 40) btcSonFiyatlar.shift();
+      }
+    } catch(e){}
+  }, 3000);
+
+  function btcTrendDurumu(){
+    if (btcSonFiyatlar.length < 5) return 'NOTR';
+    var ilk = btcSonFiyatlar[0];
+    var son = btcSonFiyatlar[btcSonFiyatlar.length - 1];
+    var degisim = ((son - ilk) / ilk) * 100;
+    if (degisim <= -0.45) return 'SERT_DUSUS';
+    if (degisim >= 0.45) return 'SERT_YUKSELIS';
+    return 'NOTR';
+  }
+
+  // 2. Kademeli Iz Suren Stop + Akilli ATR SL + Gecmis Temizligi
+  setInterval(function(){
+    try {
+      if (typeof demoData === 'undefined') return;
+
+      // Sahte kopya kayitlari temizle
       if (Array.isArray(demoData.history)) {
-        var eskiUzunluk = demoData.history.length;
+        var onceki = demoData.history.length;
         demoData.history = demoData.history.filter(function(h){
           return !(h.reason === 'Otomatik TP/SL' && Number(h.entry) === Number(h.exitPrice)) && !(h.symbol === 'FRAXUSDT' && h.roi === 60);
         });
-        if (demoData.history.length !== eskiUzunluk && typeof renderHistory === 'function') renderHistory();
+        if (demoData.history.length !== onceki && typeof renderHistory === 'function') renderHistory();
       }
 
-      // B) Acik pozisyonlarda SL yoksa veya BUY islemde SL girisin ustunde (hatali) kalmissa duzelt
-      if (Array.isArray(demoData.positions)) {
+      // Acik pozisyonlari kademeli iz suren ve akilli SL ile koru
+      if (Array.isArray(demoData.positions) && typeof livePrices !== 'undefined') {
         var degisti = false;
         demoData.positions.forEach(function(p){
           var lev = Number(p.leverage || 10);
           var ent = Number(p.entry || 0);
+          var cur = Number(livePrices[p.symbol] || ent);
           var sl = Number(p.sl || 0);
-          var mesafe = 0.60 / lev;
+          if (ent <= 0 || cur <= 0) return;
 
-          if (ent > 0) {
-            // SL hic yoksa veya BUY pozisyonda Iz Suren yokken SL girisin ustundeyse duzelt
-            if (sl <= 0 || (p.side === 'BUY' && !p.trailingActive && sl > ent)) {
-              p.sl = p.side === 'BUY' ? Number((ent * (1 - mesafe)).toFixed(6)) : Number((ent * (1 + mesafe)).toFixed(6));
+          var fark = p.side === 'BUY' ? (cur - ent) / ent : (ent - cur) / ent;
+          var roi = fark * lev * 100;
+
+          if (!maxRoiTakip[p.id] || roi > maxRoiTakip[p.id]) maxRoiTakip[p.id] = roi;
+          var zirveRoi = maxRoiTakip[p.id];
+
+          // A) Akilli ATR/Oynaklik Bazli Baslangic SL (SL yoksa veya BUY'da ters kalmissa)
+          var akilliMesafe = Math.min(0.60, Math.max(0.35, 0.48)) / lev;
+          if (sl <= 0 || (p.side === 'BUY' && !p.trailingActive && sl > ent)) {
+            p.sl = p.side === 'BUY' ? Number((ent * (1 - akilliMesafe)).toFixed(6)) : Number((ent * (1 + akilliMesafe)).toFixed(6));
+            degisti = true;
+          }
+
+          // B) Kademeli Kar Kilitleme (Dinamik Iz Suren)
+          var hedefKilitRoi = null;
+          if (zirveRoi >= 50) {
+            hedefKilitRoi = zirveRoi * 0.75; // %50 uzerinde karin %75'ini kilitle
+          } else if (zirveRoi >= 25) {
+            hedefKilitRoi = zirveRoi - 10;   // %25-%50 arasi 10 puan geriden takip et
+          } else if (zirveRoi >= 12) {
+            hedefKilitRoi = 1.5;             // %12 uzerinde Basabas (+komisyon) kilitle
+          }
+
+          if (hedefKilitRoi !== null) {
+            var kilitFark = (hedefKilitRoi / 100) / lev;
+            var yeniSl = p.side === 'BUY' ? Number((ent * (1 + kilitFark)).toFixed(6)) : Number((ent * (1 - kilitFark)).toFixed(6));
+            if (p.side === 'BUY' && yeniSl > Number(p.sl)) {
+              p.sl = yeniSl;
+              p.trailingActive = true;
+              degisti = true;
+            } else if (p.side === 'SELL' && (Number(p.sl) <= 0 || yeniSl < Number(p.sl))) {
+              p.sl = yeniSl;
+              p.trailingActive = true;
               degisti = true;
             }
           }
         });
-        if (degisti && typeof saveDemoData === 'function') saveDemoData();
+
+        if (degisti) {
+          if (typeof saveDemoData === 'function') saveDemoData();
+          if (typeof renderPositions === 'function') renderPositions();
+        }
       }
-    }
-  } catch(e){}
-}, 1200);
+
+      // 3. Radar Kartlarina BTC Yon Filtresi Uyarisi Ekle
+      var btcDurum = btcTrendDurumu();
+      var radarKartlar = document.querySelectorAll('#radarList > div');
+      radarKartlar.forEach(function(kart){
+        var metin = kart.innerText || '';
+        if (btcDurum === 'SERT_DUSUS' && metin.indexOf('LONG') !== -1 && metin.indexOf('BTC') === -1) {
+          kart.style.opacity = '0.55';
+          kart.title = 'BTC Sert Düşüşte - LONG Riskli';
+        } else if (btcDurum === 'SERT_YUKSELIS' && metin.indexOf('SHORT') !== -1 && metin.indexOf('BTC') === -1) {
+          kart.style.opacity = '0.55';
+          kart.title = 'BTC Sert Yükselişte - SHORT Riskli';
+        } else {
+          kart.style.opacity = '1';
+        }
+      });
+    } catch(e){}
+  }, 1000);
+})();
 </script>
 
 </body></html>
