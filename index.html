@@ -1111,4 +1111,57 @@ setInterval(function(){
         });
     }, 600);
 })();
+</script><script>
+(function(){
+    function yedekButonlariKur(){
+        const bonusBtn = Array.from(document.querySelectorAll('button')).find(b => b.innerText && b.innerText.includes('Bonus'));
+        if(!bonusBtn || document.getElementById('btnBackupCopy')) return;
+
+        const bar = document.createElement('div');
+        bar.style.cssText = 'display:flex;gap:6px;margin-top:6px;justify-content:flex-end;';
+        bar.innerHTML = `
+            <button type="button" id="btnBackupCopy" style="background:#2b3139;color:#eaecef;border:1px solid #474d57;padding:4px 8px;border-radius:6px;font-size:11px;cursor:pointer;">📥 Yedek Kopyala</button>
+            <button type="button" id="btnBackupRestore" style="background:#2b3139;color:#f0b90b;border:1px solid #474d57;padding:4px 8px;border-radius:6px;font-size:11px;cursor:pointer;">📤 Yedek Yükle</button>
+        `;
+        bonusBtn.parentElement.appendChild(bar);
+
+        document.getElementById('btnBackupCopy').onclick = async function(){
+            if(typeof demoData === 'undefined') return;
+            const paket = {
+                demo: demoData,
+                alarms: JSON.parse(localStorage.getItem('proFiyatAlarmlari') || '[]')
+            };
+            const metin = btoa(unescape(encodeURIComponent(JSON.stringify(paket))));
+            try{
+                await navigator.clipboard.writeText(metin);
+                if(typeof showToast === 'function') showToast('📥 Yedek kodu panoya kopyalandı! Notlara yapıştırıp saklayabilirsiniz.');
+                else alert('Yedek kodu panoya kopyalandı!');
+            }catch(e){
+                prompt('Aşağıdaki yedek kodunu kopyalayıp saklayın:', metin);
+            }
+        };
+
+        document.getElementById('btnBackupRestore').onclick = function(){
+            const girilen = prompt('Daha önce kopyaladığınız yedek kodunu buraya yapıştırın:');
+            if(!girilen) return;
+            try{
+                const paket = JSON.parse(decodeURIComponent(escape(atob(girilen.trim()))));
+                if(paket && paket.demo){
+                    Object.assign(demoData, paket.demo);
+                    if(Array.isArray(paket.alarms)){
+                        localStorage.setItem('proFiyatAlarmlari', JSON.stringify(paket.alarms));
+                    }
+                    if(typeof saveDemoData === 'function') saveDemoData();
+                    if(typeof renderDemo === 'function') renderDemo();
+                    if(typeof showToast === 'function') showToast('📤 Yedek başarıyla geri yüklendi!');
+                }else{
+                    alert('Geçersiz yedek kodu!');
+                }
+            }catch(e){
+                alert('Yedek kodu okunamadı, eksiksiz yapıştırdığınızdan emin olun.');
+            }
+        };
+    }
+    setInterval(yedekButonlariKur, 800);
+})();
 </script></body></html>
