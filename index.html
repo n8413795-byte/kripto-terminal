@@ -1164,4 +1164,68 @@ setInterval(function(){
     }
     setInterval(yedekButonlariKur, 800);
 })();
-</script></body></html>
+</script>
+<script>
+/* OTO_GECMIS_YAMA_V1 */
+(function(){
+  var eskiSetItem = localStorage.setItem.bind(localStorage);
+  var sonBilinenPozisyonlar = {};
+
+  function pozisyonlariYedekle(){
+    try {
+      if (typeof demoData !== 'undefined' && Array.isArray(demoData.positions)) {
+        var guncelMap = {};
+        demoData.positions.forEach(function(p){
+          guncelMap[p.id] = JSON.parse(JSON.stringify(p));
+        });
+
+        // Onceki dongude olup simdi silinen (otomatik kapanan) pozisyon var mi kontrol et
+        Object.keys(sonBilinenPozisyonlar).forEach(function(id){
+          if (!guncelMap[id]) {
+            var kapanan = sonBilinenPozisyonlar[id];
+            if (!Array.isArray(demoData.history)) demoData.history = [];
+            var zatenVar = demoData.history.some(function(h){
+              return h.symbol === kapanan.symbol && Math.abs((h._ts || 0) - Date.now()) < 5000;
+            });
+            if (!zatenVar) {
+              var cikisFiyat = (typeof livePrices !== 'undefined' && livePrices[kapanan.symbol]) ? livePrices[kapanan.symbol] : kapanan.entry;
+              var fark = kapanan.side === 'BUY' ? (cikisFiyat - kapanan.entry) / kapanan.entry : (kapanan.entry - cikisFiyat) / kapanan.entry;
+              var marjin = Number(kapanan.margin || 0);
+              var kaldirac = Number(kapanan.leverage || 10);
+              var brutPnl = marjin * kaldirac * fark;
+              var netPnl = Number((brutPnl - (marjin * kaldirac * 0.0005)).toFixed(2));
+              var roi = marjin > 0 ? Number(((netPnl / marjin) * 100).toFixed(2)) : 0;
+              var simdi = new Date();
+              var sebep = kapanan.trailingActive ? 'İz Süren / Otomatik' : 'Otomatik TP/SL';
+
+              demoData.history.unshift({
+                symbol: kapanan.symbol,
+                side: kapanan.side,
+                leverage: kaldirac,
+                entry: kapanan.entry,
+                exitPrice: cikisFiyat,
+                margin: Number(marjin.toFixed(2)),
+                netPnl: netPnl,
+                roi: roi,
+                reason: sebep,
+                closeDate: simdi.toLocaleDateString('tr-TR'),
+                closeTime: simdi.toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'}),
+                _ts: Date.now()
+              });
+
+              if (typeof renderHistory === 'function') renderHistory();
+              if (typeof renderStats === 'function') renderStats();
+            }
+          }
+        });
+
+        sonBilinenPozisyonlar = guncelMap;
+      }
+    } catch(e) {}
+  }
+
+  setInterval(pozisyonlariYedekle, 800);
+})();
+</script>
+
+</body></html>
