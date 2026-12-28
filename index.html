@@ -102,77 +102,112 @@ function calcLastVWAP(cs){
 }
 async function scanSmartRadar(){
     const container=document.getElementById('radarList');
-    container.innerHTML='<div style="text-align:center;color:#f0b90b;padding:20px;font-size:12px">VWAP + ADX + UT Bot ile LONG / SHORT taranıyor...</div>';
+    container.innerHTML='<div style="text-align:center;color:#f0b90b;padding:20px;font-size:12px">4 Zaman Dilimi (5m · 15m · 1h · 4h) Tam Uyum taranıyor...</div>';
     let found=[];
-    const list=allSymbols.slice(0,150);
-    for(let i=0;i<list.length;i+=15){
-        await Promise.all(list.slice(i,i+15).map(async c=>{
+    const list=allSymbols.slice(0,120);
+
+    const checkUp = (raw) => {
+        if(!Array.isArray(raw) || raw.length < 50) return null;
+        const cs = raw.map(d => ({time:d[0]/1000,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));
+        const e20 = calcEMA(cs, 20), e50 = calcEMA(cs, 50);
+        const last = cs[cs.length-1].close;
+        const v20 = e20[e20.length-1].value, v50 = e50[e50.length-1].value;
+        return { cs, up: last >= v20 && v20 >= v50, down: last <= v20 && v20 <= v50 };
+    };
+
+    for(let i=0;i<list.length;i+=10){
+        await Promise.all(list.slice(i,i+10).map(async c=>{
             try{
-                const r=await fetch(`${API_URL}klines?symbol=${c.symbol}&interval=${currentTF}&limit=100`);
-                const raw=await r.json();
-                if(!Array.isArray(raw)||raw.length<40)return;
-                const cs=raw.map(d=>({time:d[0]/1000,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));
+                const [r5, r15, r1h, r4h] = await Promise.all([
+                    fetch(`${API_URL}klines?symbol=${c.symbol}&interval=5m&limit=60`),
+                    fetch(`${API_URL}klines?symbol=${c.symbol}&interval=15m&limit=100`),
+                    fetch(`${API_URL}klines?symbol=${c.symbol}&interval=1h&limit=60`),
+                    fetch(`${API_URL}klines?symbol=${c.symbol}&interval=4h&limit=60`)
+                ]);
+                const d5 = checkUp(await r5.json());
+                const d15 = checkUp(await r15.json());
+                const d1h = checkUp(await r1h.json());
+                const d4h = checkUp(await r4h.json());
+                if(!d5 || !d15 || !d1h || !d4h) return;
+
+                const tamLong = d5.up && d15.up && d1h.up && d4h.up;
+                const tamShort = d5.down && d15.down && d1h.down && d4h.down;
+                const anaLong = d15.up && d1h.up;
+                const anaShort = d15.down && d1h.down;
+
+                if(!anaLong && !anaShort) return;
+
+                const cs = d15.cs;
+                const lastPr = cs[cs.length-1].close;
                 const adxVal = calcADX(cs, 14);
                 if(adxVal < 20) return;
 
                 const vwapVal = calcLastVWAP(cs);
-                const e50=calcEMA(cs,50),ut=calcUTBot(cs,e50),rsiArr=calcRSI(cs,14);
-                const lastRsi=rsiArr.length?rsiArr[rsiArr.length-1].value:50;
-                const lastC=cs[cs.length-1],prevC=cs[cs.length-2],prev2C=cs[cs.length-3];
-                const lastPr=lastC.close;
-                const avgVol=cs.slice(-21,-1).reduce((a,b)=>a+b.vol,0)/20;
-                const volSpike=lastC.vol>avgVol*1.7;
+                const e50 = calcEMA(cs, 50);
+                const ut = calcUTBot(cs, e50), rsiArr = calcRSI(cs, 14);
+                const lastRsi = rsiArr.length ? rsiArr[rsiArr.length-1].value : 50;
+                const lastC = cs[cs.length-1], prevC = cs[cs.length-2], prev2C = cs[cs.length-3];
+                const avgVol = cs.slice(-21,-1).reduce((a,b)=>a+b.vol,0)/20;
+                const volSpike = lastC.vol > avgVol * 1.6;
 
                 const isRising = lastC.close > prevC.close && lastC.close >= lastC.open;
                 const isFalling = lastC.close < prevC.close && lastC.close <= lastC.open;
                 const chgPct = ((lastPr - prevC.close) / prevC.close) * 100;
 
-                const rec=cs.slice(-90),hi=Math.max(...rec.map(x=>x.high)),lo=Math.min(...rec.map(x=>x.low));
-                const rng=hi-lo||lastPr*0.01;
-                const atSupport = (lastPr - lo) / rng <= 0.16 || (prevC.low - lo) / rng <= 0.12;
-                const atResistance = (hi - lastPr) / rng <= 0.16 || (hi - prevC.high) / rng <= 0.12;
+                const rec = cs.slice(-90), hi = Math.max(...rec.map(x=>x.high)), lo = Math.min(...rec.map(x=>x.low));
+                const rng = hi - lo || lastPr * 0.01;
+                const atSupport = (lastPr - lo) / rng <= 0.18 || (prevC.low - lo) / rng <= 0.14;
+                const atResistance = (hi - lastPr) / rng <= 0.18 || (hi - prevC.high) / rng <= 0.14;
 
-                const aboveVWAP = lastPr > vwapVal;
-                const belowVWAP = lastPr < vwapVal;
                 const isPump = volSpike && chgPct >= 0.6 && isRising && !atResistance;
                 const isDump = volSpike && chgPct <= -0.6 && isFalling && !atSupport;
 
-                let longSc=0,shortSc=0,longR=[],shortR=[];
-                if(aboveVWAP){ longSc+=20; longR.push('VWAP+'); }
-                if(belowVWAP){ shortSc+=20; shortR.push('VWAP-'); }
-                if(adxVal>=25){ longSc+=15; shortSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); shortR.push('ADX:'+adxVal.toFixed(0)); }
+                let longSc = 0, shortSc = 0, longR = [], shortR = [];
 
-                if(ut.length>0 && ut[ut.length-1].time>=prev2C.time){
-                    if(ut[ut.length-1].text==='AL+' && !isFalling){longSc+=40;longR.push('UT Bot+');}
-                    if(ut[ut.length-1].text==='SAT+' && !isRising){shortSc+=40;shortR.push('UT Bot+');}
+                if(anaLong){
+                    longSc += tamLong ? 50 : 30;
+                    longR.push(tamLong ? '4/4 TAM UYUM' : '15m+1h ▲');
+                    if(lastPr > vwapVal){ longSc+=15; longR.push('VWAP+'); }
+                    if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
+                    if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
+                    if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
+                    if(atSupport && isRising){ longSc+=20; longR.push('Destek'); }
+                    if(isPump){ longSc+=20; longR.push('PUMP'); }
                 }
-                if(lastRsi<=34 && !isFalling){longSc+=25;longR.push('RSI '+lastRsi.toFixed(0));}
-                if(lastRsi>=66 && !isRising){shortSc+=25;shortR.push('RSI '+lastRsi.toFixed(0));}
-                if(atSupport && isRising){longSc+=25;longR.push('Destek');}
-                if(atResistance && isFalling){shortSc+=25;shortR.push('Direnç');}
-                if(isPump){longSc+=20;longR.push('PUMP');}
-                if(isDump){shortSc+=20;shortR.push('DUMP');}
 
-                if(atSupport || isRising) shortSc = 0;
-                if(atResistance || isFalling) longSc = 0;
+                if(anaShort){
+                    shortSc += tamShort ? 50 : 30;
+                    shortR.push(tamShort ? '4/4 TAM UYUM' : '15m+1h ▼');
+                    if(lastPr < vwapVal){ shortSc+=15; shortR.push('VWAP-'); }
+                    if(adxVal >= 25){ shortSc+=15; shortR.push('ADX:'+adxVal.toFixed(0)); }
+                    if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='SAT+'){ shortSc+=30; shortR.push('UT Bot+'); }
+                    if(lastRsi>=52 && isFalling){ shortSc+=15; shortR.push('RSI '+lastRsi.toFixed(0)); }
+                    if(atResistance && isFalling){ shortSc+=20; shortR.push('Direnç'); }
+                    if(isDump){ shortSc+=20; shortR.push('DUMP'); }
+                }
 
-                if(longSc>=60 && longSc>shortSc){
-                    let sc=Math.min(98,longSc);
-                    let badge=isPump?' <span style="background:#00ff66;color:#000;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▲ PUMP</span>':'';
-                    found.push({sym:c.symbol,pr:lastPr,score:sc,badge:badge,tag:`%${sc} · LONG · ${longR.join(' + ')}`,buy:true});
-                }else if(shortSc>=60 && shortSc>longSc){
-                    let sc=Math.min(98,shortSc);
-                    let badge=isDump?' <span style="background:#ff1744;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▼ DUMP</span>':'';
-                    found.push({sym:c.symbol,pr:lastPr,score:sc,badge:badge,tag:`%${sc} · SHORT · ${shortR.join(' + ')}`,buy:false});
+                if(longSc >= 65){
+                    let sc = Math.min(99, longSc);
+                    let yonAd = tamLong ? '🔥 GÜÇLÜ LONG' : 'LONG';
+                    let badge = isPump ? ' <span style="background:#00ff66;color:#000;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▲ PUMP</span>' : '';
+                    found.push({sym:c.symbol,pr:lastPr,score:sc,tam:tamLong?1:0,badge:badge,tag:`%${sc} · ${yonAd} · ${longR.join(' + ')}`,buy:true});
+                }else if(shortSc >= 65){
+                    let sc = Math.min(99, shortSc);
+                    let yonAd = tamShort ? '🔥 GÜÇLÜ SHORT' : 'SHORT';
+                    let badge = isDump ? ' <span style="background:#ff1744;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▼ DUMP</span>' : '';
+                    found.push({sym:c.symbol,pr:lastPr,score:sc,tam:tamShort?1:0,badge:badge,tag:`%${sc} · ${yonAd} · ${shortR.join(' + ')}`,buy:false});
                 }
             }catch(e){}
         }));
     }
-    found.sort((a,b)=>b.score-a.score);
-    container.innerHTML=found.length===0?'<div style="text-align:center;color:#848e9c;padding:20px">Güçlü trend ve VWAP onaylı sinyal bulunamadı.</div>':'';
+
+    // 4/4 Tam Uyum olanları en üstte sırala
+    found.sort((a,b) => (b.tam - a.tam) || (b.score - a.score));
+    container.innerHTML = found.length===0 ? '<div style="text-align:center;color:#848e9c;padding:20px">MTF Trend onaylı güçlü sinyal bulunamadı.</div>' : '';
     found.forEach(item=>{
         const div=document.createElement('div');
         div.className='radar-item';
+        if(item.tam) div.style.border = item.buy ? '1px solid #00ff6688' : '1px solid #ff174488';
         div.onclick=()=>goCoin(item.sym);
         div.innerHTML=`<div><strong>${item.sym}</strong> <span style="color:#848e9c;font-size:11px">$${item.pr}</span>${item.badge}</div><span class="${item.buy?'badge-buy':'badge-sell'}">${item.tag}</span>`;
         container.appendChild(div);
