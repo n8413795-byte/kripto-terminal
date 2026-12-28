@@ -1289,4 +1289,47 @@ setInterval(function(){
 }, 1500);
 </script>
 
+
+<script>
+/* CANLI_PNL_FIX_V2 */
+setInterval(function(){
+  try {
+    if (typeof demoData !== 'undefined') {
+      // 1. Gecmis kayitlarindaki pnl ve netPnl alanlarini esitle
+      if (Array.isArray(demoData.history)) {
+        demoData.history.forEach(function(h){
+          var deger = (h.netPnl !== undefined && !isNaN(Number(h.netPnl))) ? Number(h.netPnl) : Number(h.pnl || 0);
+          h.pnl = deger;
+          h.netPnl = deger;
+        });
+      }
+
+      // 2. Acik pozisyonlarin gercek canli PnL ve Marjin toplamini hesapla
+      if (Array.isArray(demoData.positions) && typeof livePrices !== 'undefined') {
+        var toplamMarjin = 0;
+        var toplamAcikPnl = 0;
+        demoData.positions.forEach(function(p){
+          var m = Number(p.margin || 0);
+          var lev = Number(p.leverage || 10);
+          var ent = Number(p.entry || 0);
+          var cur = Number(livePrices[p.symbol] || ent);
+          toplamMarjin += m;
+          if (ent > 0) {
+            var fark = p.side === 'BUY' ? (cur - ent) / ent : (ent - cur) / ent;
+            toplamAcikPnl += (m * lev * fark);
+          }
+        });
+
+        var bosBakiye = Number(demoData.balance || 0);
+        var gercekToplamVarlik = bosBakiye + toplamMarjin + toplamAcikPnl;
+
+        // Ustteki ana bakiye ve anlik PnL etiketlerini gercek degerlerle guncelle
+        var anaBakiyeEl = document.querySelector('.balance-amount, #totalBalance, #walletBalance');
+        if (anaBakiyeEl) anaBakiyeEl.innerText = gercekToplamVarlik.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' $';
+      }
+    }
+  } catch(e){}
+}, 1000);
+</script>
+
 </body></html>
