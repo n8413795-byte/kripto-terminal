@@ -171,7 +171,12 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
-                    if(atSupport && isRising){ longSc+=20; longR.push('Destek'); }
+                    /* RADAR_SD_ERKEN_V1 */
+                if(atSupport && isRising){ longSc+=25; longR.push('🛡️ Destek Sekmesi'); }
+                if(atResistance && !isPump){ longSc-=35; longR.push('⚠️ Direnç Riski'); }
+                else if((hi - lastPr) / rng <= 0.28 && !isPump){ longSc-=15; longR.push('Direnç Yakın'); }
+                if(!atResistance && isRising && lastC.vol > avgVol * 1.25 && chgPct > 0.15 && chgPct < 1.25){ longSc+=20; longR.push('⚡ ERKEN LONG'); }
+                
                     if(isPump){ longSc+=20; longR.push('PUMP'); }
                 }
 
@@ -182,7 +187,11 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ shortSc+=15; shortR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='SAT+'){ shortSc+=30; shortR.push('UT Bot+'); }
                     if(lastRsi>=52 && isFalling){ shortSc+=15; shortR.push('RSI '+lastRsi.toFixed(0)); }
-                    if(atResistance && isFalling){ shortSc+=20; shortR.push('Direnç'); }
+                    if(atResistance && isFalling){ shortSc+=25; shortR.push('🛡️ Direnç Reddi'); }
+                if(atSupport && !isDump){ shortSc-=35; shortR.push('⚠️ Destek Riski'); }
+                else if((lastPr - lo) / rng <= 0.28 && !isDump){ shortSc-=15; shortR.push('Destek Yakın'); }
+                if(!atSupport && isFalling && lastC.vol > avgVol * 1.25 && chgPct < -0.15 && chgPct > -1.25){ shortSc+=20; shortR.push('⚡ ERKEN SHORT'); }
+                
                     if(isDump){ shortSc+=20; shortR.push('DUMP'); }
                 }
 
@@ -1205,7 +1214,7 @@ setInterval(function(){
                 entry: kapanan.entry,
                 exitPrice: cikisFiyat,
                 margin: Number(marjin.toFixed(2)),
-                netPnl: netPnl,
+                netPnl: netPnl, pnl: netPnl,
                 roi: roi,
                 reason: sebep,
                 closeDate: simdi.toLocaleDateString('tr-TR'),
@@ -1261,6 +1270,23 @@ setInterval(function(){
 
   setInterval(ciftleriTemizle, 1000);
 })();
+</script>
+
+
+<script>
+/* STAT_FIX_V1 */
+setInterval(function(){
+  try {
+    if (typeof demoData !== 'undefined' && Array.isArray(demoData.history)) {
+      var duzeldi = false;
+      demoData.history.forEach(function(h){
+        if (h.pnl === undefined && h.netPnl !== undefined) { h.pnl = Number(h.netPnl); duzeldi = true; }
+        if (h.netPnl === undefined && h.pnl !== undefined) { h.netPnl = Number(h.pnl); duzeldi = true; }
+      });
+      if (duzeldi && typeof renderStats === 'function') renderStats();
+    }
+  } catch(e){}
+}, 1500);
 </script>
 
 </body></html>
