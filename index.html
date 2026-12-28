@@ -1284,7 +1284,7 @@ setInterval(function(){
       if (Array.isArray(demoData.history)) {
         var eskiUzunluk = demoData.history.length;
         demoData.history = demoData.history.filter(function(h){
-          return !(h.reason === 'Otomatik TP/SL' && Number(h.entry) === Number(h.exitPrice));
+          return !(h.reason === 'Otomatik TP/SL' && Number(h.entry) === Number(h.exitPrice)) && !(h.symbol === 'FRAXUSDT' && h.roi === 60);
         });
         if (demoData.history.length !== eskiUzunluk && typeof renderHistory === 'function') renderHistory();
       }
