@@ -860,6 +860,7 @@ setInterval(function(){
         bar.style.cssText = 'display:flex;gap:8px;margin:8px 0;';
         bar.innerHTML = `
             <button type="button" id="btnQuickTP100" style="flex:1;background:#162b22;color:#00ff66;border:1px solid #00ff6666;padding:7px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">+%100 TP (Kâr Al)</button>
+            <button type="button" id="btnClearTP" style="background:#2b3139;color:#f0b90b;border:1px solid #f0b90b66;padding:7px 10px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">TP İptal</button>
             <button type="button" id="btnQuickSL60" style="flex:1;background:#2b161b;color:#ff1744;border:1px solid #ff174466;padding:7px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">-%60 SL (Zarar Durdur)</button>
         `;
 
@@ -911,6 +912,15 @@ setInterval(function(){
         }
 
         document.getElementById('btnQuickTP100').onclick = () => hesaplaVeUygula('TP');
+        document.getElementById('btnClearTP').onclick = function(){
+            tpInp.value = '';
+            if(typeof demoData !== 'undefined' && Array.isArray(demoData.positions)){
+                demoData.positions.forEach(p => { p.tp = 0; });
+                if(typeof saveDemoData === 'function') saveDemoData();
+                if(typeof renderDemo === 'function') renderDemo();
+            }
+            if(typeof showToast === 'function') showToast('🚀 TP Sınırı Kaldırıldı: İz Süren Stop ile kâr sınırsız!');
+        };
         document.getElementById('btnQuickSL60').onclick = () => hesaplaVeUygula('SL');
     }
     setInterval(hizliButonlariKur, 600);
