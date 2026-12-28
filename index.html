@@ -308,7 +308,7 @@ setInterval(function() {
     if ((sel.innerHTML.includes('35x') || sel.innerHTML.includes('20x')) && !sel.innerHTML.includes('150x')) {
       var secili = sel.value || '35';
       sel.innerHTML = oranlar.map(function(x) {
-        if(document.getElementById('levSelect')?.dataset.kaldiracSabit) return ''; return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
+        return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
       }).join('');
     }
   });
@@ -395,7 +395,7 @@ setInterval(function() {
     if ((sel.innerHTML.includes('35x') || sel.innerHTML.includes('20x')) && !sel.innerHTML.includes('150x')) {
       var secili = sel.value || '35';
       sel.innerHTML = oranlar.map(function(x) {
-        if(document.getElementById('levSelect')?.dataset.kaldiracSabit) return ''; return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
+        return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
       }).join('');
     }
   });
@@ -905,5 +905,22 @@ setInterval(function(){
             if(typeof renderDemo === 'function') renderDemo();
         }
     }, 1000);
+})();
+</script><script>
+(function(){
+    const liste = [];
+    for(let i = 5; i <= 195; i += 10) liste.push(i);
+    liste.push(200);
+
+    setInterval(function(){
+        const sel = document.getElementById('levSelect');
+        if(!sel) return;
+        if(sel.options.length !== liste.length || sel.options[0]?.value !== '5'){
+            const cur = sel.value && liste.includes(Number(sel.value)) ? sel.value : '5';
+            sel.innerHTML = liste.map(v => '<option value="' + v + '">' + v + 'x</option>').join('');
+            sel.value = cur;
+            if(typeof updateMarginCalc === 'function') updateMarginCalc();
+        }
+    }, 250);
 })();
 </script></body></html>
