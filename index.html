@@ -799,4 +799,111 @@ setInterval(function(){
         }
     }, 400);
 })();
+</script><script>
+(function(){
+    const oranlar = [];
+    for(let i = 5; i <= 195; i += 10) oranlar.push(i);
+    oranlar.push(200);
+
+    setInterval(function(){
+        const sel = document.getElementById('levSelect');
+        if(sel && sel.options.length !== oranlar.length){
+            const secili = sel.value || '15';
+            sel.innerHTML = oranlar.map(x =>
+                '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>'
+            ).join('');
+        }
+    }, 500);
+})();
+</script><script>
+(function(){
+    function hizliButonlariEkle(){
+        const tpInp = document.getElementById('tpInput') || document.querySelector('input[placeholder*="TP"]');
+        const slInp = document.getElementById('slInput') || document.querySelector('input[placeholder*="SL"]');
+        if(!tpInp || !slInp || document.getElementById('quickTpslBar')) return;
+
+        const bar = document.createElement('div');
+        bar.id = 'quickTpslBar';
+        bar.style.cssText = 'display:flex;gap:6px;margin:8px 0;flex-wrap:wrap;';
+        bar.innerHTML = `
+            <button type="button" data-tp="25" style="flex:1;background:#162b22;color:#00ff66;border:1px solid #00ff6644;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">+%25 TP</button>
+            <button type="button" data-tp="50" style="flex:1;background:#162b22;color:#00ff66;border:1px solid #00ff6644;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">+%50 TP</button>
+            <button type="button" data-sl="15" style="flex:1;background:#2b161b;color:#ff1744;border:1px solid #ff174444;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">-%15 SL</button>
+            <button type="button" data-sl="25" style="flex:1;background:#2b161b;color:#ff1744;border:1px solid #ff174444;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">-%25 SL</button>
+        `;
+
+        const parent = tpInp.parentElement?.parentElement || tpInp.parentElement;
+        if(parent) parent.parentNode.insertBefore(bar, parent.nextSibling);
+
+        bar.querySelectorAll('button').forEach(btn => {
+            btn.onclick = function(){
+                const pr = (typeof currentPrice !== 'undefined' && currentPrice > 0) ? currentPrice : (typeof allPrices !== 'undefined' && allPrices[currentSymbol] ? allPrices[currentSymbol] : 0);
+                const lev = parseFloat(document.getElementById('levSelect')?.value) || 15;
+                if(!pr) return alert('Fiyat yükleniyor, lütfen bekleyin.');
+                const dec = pr < 0.01 ? 6 : (pr < 1 ? 5 : (pr < 100 ? 3 : 2));
+
+                if(this.dataset.tp){
+                    const roi = parseFloat(this.dataset.tp) / 100;
+                    const fark = pr * (roi / lev);
+                    tpInp.value = (pr + fark).toFixed(dec);
+                }
+                if(this.dataset.sl){
+                    const roi = parseFloat(this.dataset.sl) / 100;
+                    const fark = pr * (roi / lev);
+                    slInp.value = (pr - fark).toFixed(dec);
+                }
+            };
+        });
+    }
+    setInterval(hizliButonlariEkle, 700);
+})();
+</script><script>
+(function(){
+    // Açık pozisyonlarda otomatik Başabaş (+%20 ROI -> Giriş fiyatına SL) ve İz Süren Stop
+    setInterval(function(){
+        if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || typeof allPrices === 'undefined') return;
+        let guncellendi = false;
+
+        demoData.positions.forEach(p => {
+            const cur = allPrices[p.symbol];
+            if(!cur || !p.entry || !p.margin || !p.size) return;
+
+            const yon = (p.side === 'LONG') ? 1 : -1;
+            const pnl = ((cur - p.entry) / p.entry) * p.size * yon;
+            const roi = (pnl / p.margin) * 100;
+            const lev = p.leverage || 15;
+
+            // 1. +%20 ROI kâra geçince Stop-Loss'u otomatik Giriş Fiyatına (Başabaş) çek
+            if(roi >= 20 && !p.beAktif){
+                p.sl = p.entry;
+                p.beAktif = true;
+                guncellendi = true;
+                if(typeof showToast === 'function') showToast('🛡️ ' + p.symbol + ' Başabaş (BE) aktif: Stop giriş fiyatına çekildi!');
+            }
+
+            // 2. +%30 ROI üzerine çıktıkça İz Süren Stop fiyatı %15 ROI geriden takip etsin
+            if(roi >= 30){
+                const takipMesafesi = p.entry * (0.15 / lev);
+                if(p.side === 'LONG'){
+                    const yeniSl = cur - takipMesafesi;
+                    if(!p.sl || yeniSl > p.sl){
+                        p.sl = Number(yeniSl.toFixed(6));
+                        guncellendi = true;
+                    }
+                }else{
+                    const yeniSl = cur + takipMesafesi;
+                    if(!p.sl || yeniSl < p.sl){
+                        p.sl = Number(yeniSl.toFixed(6));
+                        guncellendi = true;
+                    }
+                }
+            }
+        });
+
+        if(guncellendi){
+            if(typeof saveDemoData === 'function') saveDemoData();
+            if(typeof renderDemo === 'function') renderDemo();
+        }
+    }, 1000);
+})();
 </script></body></html>
