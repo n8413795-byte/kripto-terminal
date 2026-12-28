@@ -308,7 +308,7 @@ setInterval(function() {
     if ((sel.innerHTML.includes('35x') || sel.innerHTML.includes('20x')) && !sel.innerHTML.includes('150x')) {
       var secili = sel.value || '35';
       sel.innerHTML = oranlar.map(function(x) {
-        return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
+        if(document.getElementById('levSelect')?.dataset.kaldiracSabit) return ''; return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
       }).join('');
     }
   });
@@ -395,7 +395,7 @@ setInterval(function() {
     if ((sel.innerHTML.includes('35x') || sel.innerHTML.includes('20x')) && !sel.innerHTML.includes('150x')) {
       var secili = sel.value || '35';
       sel.innerHTML = oranlar.map(function(x) {
-        return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
+        if(document.getElementById('levSelect')?.dataset.kaldiracSabit) return ''; return '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>';
       }).join('');
     }
   });
@@ -807,8 +807,8 @@ setInterval(function(){
 
     setInterval(function(){
         const sel = document.getElementById('levSelect');
-        if(sel && sel.options.length !== oranlar.length){
-            const secili = sel.value || '15';
+        if(sel && !sel.dataset.kaldiracSabit){ sel.dataset.kaldiracSabit = '1'; setTimeout(() => { sel.value = '5'; if(typeof updateMarginCalc==='function') updateMarginCalc(); }, 50);
+            const secili = '5';
             sel.innerHTML = oranlar.map(x =>
                 '<option value="' + x + '"' + (String(x) === String(secili) ? ' selected' : '') + '>' + x + 'x</option>'
             ).join('');
