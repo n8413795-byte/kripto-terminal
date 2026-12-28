@@ -1228,4 +1228,39 @@ setInterval(function(){
 })();
 </script>
 
+
+<script>
+/* ANTI_DUPLICATE_V1 */
+(function(){
+  function ciftleriTemizle(){
+    try {
+      if (typeof demoData !== 'undefined' && Array.isArray(demoData.positions)) {
+        var gorulenler = {};
+        var temizListe = [];
+        var degisti = false;
+
+        demoData.positions.forEach(function(p){
+          // Ayni coin, ayni yon ve ayni giris fiyatina sahip kopyalari ayikla
+          var anahtar = p.symbol + "_" + p.side + "_" + p.entry;
+          if (!gorulenler[anahtar]) {
+            gorulenler[anahtar] = true;
+            temizListe.push(p);
+          } else {
+            degisti = true;
+          }
+        });
+
+        if (degisti) {
+          demoData.positions = temizListe;
+          if (typeof saveDemoData === 'function') saveDemoData();
+          if (typeof renderPositions === 'function') renderPositions();
+        }
+      }
+    } catch(e) {}
+  }
+
+  setInterval(ciftleriTemizle, 1000);
+})();
+</script>
+
 </body></html>
