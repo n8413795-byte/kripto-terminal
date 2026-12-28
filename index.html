@@ -801,48 +801,6 @@ setInterval(function(){
 })();
 </script><script>
 (function(){
-    function hizliButonlariEkle(){
-        const tpInp = document.getElementById('tpInput') || document.querySelector('input[placeholder*="TP"]');
-        const slInp = document.getElementById('slInput') || document.querySelector('input[placeholder*="SL"]');
-        if(!tpInp || !slInp || document.getElementById('quickTpslBar')) return;
-
-        const bar = document.createElement('div');
-        bar.id = 'quickTpslBar';
-        bar.style.cssText = 'display:flex;gap:6px;margin:8px 0;flex-wrap:wrap;';
-        bar.innerHTML = `
-            <button type="button" data-tp="25" style="flex:1;background:#162b22;color:#00ff66;border:1px solid #00ff6644;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">+%25 TP</button>
-            <button type="button" data-tp="50" style="flex:1;background:#162b22;color:#00ff66;border:1px solid #00ff6644;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">+%50 TP</button>
-            <button type="button" data-sl="15" style="flex:1;background:#2b161b;color:#ff1744;border:1px solid #ff174444;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">-%15 SL</button>
-            <button type="button" data-sl="25" style="flex:1;background:#2b161b;color:#ff1744;border:1px solid #ff174444;padding:5px;border-radius:6px;font-size:11px;font-weight:bold;">-%25 SL</button>
-        `;
-
-        const parent = tpInp.parentElement?.parentElement || tpInp.parentElement;
-        if(parent) parent.parentNode.insertBefore(bar, parent.nextSibling);
-
-        bar.querySelectorAll('button').forEach(btn => {
-            btn.onclick = function(){
-                const pr = (typeof currentPrice !== 'undefined' && currentPrice > 0) ? currentPrice : (typeof allPrices !== 'undefined' && allPrices[currentSymbol] ? allPrices[currentSymbol] : 0);
-                const lev = parseFloat(document.getElementById('levSelect')?.value) || 15;
-                if(!pr) return alert('Fiyat yükleniyor, lütfen bekleyin.');
-                const dec = pr < 0.01 ? 6 : (pr < 1 ? 5 : (pr < 100 ? 3 : 2));
-
-                if(this.dataset.tp){
-                    const roi = parseFloat(this.dataset.tp) / 100;
-                    const fark = pr * (roi / lev);
-                    tpInp.value = (pr + fark).toFixed(dec);
-                }
-                if(this.dataset.sl){
-                    const roi = parseFloat(this.dataset.sl) / 100;
-                    const fark = pr * (roi / lev);
-                    slInp.value = (pr - fark).toFixed(dec);
-                }
-            };
-        });
-    }
-    setInterval(hizliButonlariEkle, 700);
-})();
-</script><script>
-(function(){
     // Açık pozisyonlarda otomatik Başabaş (+%20 ROI -> Giriş fiyatına SL) ve İz Süren Stop
     setInterval(function(){
         if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || typeof allPrices === 'undefined') return;
@@ -889,5 +847,72 @@ setInterval(function(){
             if(typeof renderDemo === 'function') renderDemo();
         }
     }, 1000);
+})();
+</script><script>
+(function(){
+    function hizliButonlariKur(){
+        const tpInp = document.getElementById('tpInput') || document.querySelector('input[placeholder*="TP"]');
+        const slInp = document.getElementById('slInput') || document.querySelector('input[placeholder*="SL"]');
+        if(!tpInp || !slInp || document.getElementById('quickTpslBar')) return;
+
+        const bar = document.createElement('div');
+        bar.id = 'quickTpslBar';
+        bar.style.cssText = 'display:flex;gap:8px;margin:8px 0;';
+        bar.innerHTML = `
+            <button type="button" id="btnQuickTP100" style="flex:1;background:#162b22;color:#00ff66;border:1px solid #00ff6666;padding:7px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">+%100 TP (Kâr Al)</button>
+            <button type="button" id="btnQuickSL60" style="flex:1;background:#2b161b;color:#ff1744;border:1px solid #ff174466;padding:7px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;">-%60 SL (Zarar Durdur)</button>
+        `;
+
+        const parent = tpInp.parentElement?.parentElement || tpInp.parentElement;
+        if(parent) parent.parentNode.insertBefore(bar, parent.nextSibling);
+
+        function hesaplaVeUygula(tur){
+            const sym = (typeof currentSymbol !== 'undefined' && currentSymbol) ? currentSymbol : 'BTCUSDT';
+            const pr = (typeof currentPrice !== 'undefined' && currentPrice > 0) ? currentPrice : (typeof allPrices !== 'undefined' && allPrices[sym] ? allPrices[sym] : 0);
+            const lev = parseFloat(document.getElementById('levSelect')?.value) || 15;
+            if(!pr) return alert('Fiyat yükleniyor, lütfen bekleyin.');
+            const dec = pr < 0.01 ? 6 : (pr < 1 ? 5 : (pr < 100 ? 3 : 2));
+
+            // Açık pozisyon varsa onun yönünü ve girişini baz al, yoksa güncel fiyattan hesapla
+            let acikPos = null;
+            if(typeof demoData !== 'undefined' && Array.isArray(demoData.positions)){
+                acikPos = demoData.positions.find(p => p.symbol === sym);
+            }
+
+            if(tur === 'TP'){
+                const bazFiyat = acikPos ? acikPos.entry : pr;
+                const bazLev = acikPos ? (acikPos.leverage || lev) : lev;
+                const yon = (acikPos && acikPos.side === 'SHORT') ? -1 : 1;
+                const hedefTp = Number((bazFiyat + yon * bazFiyat * (1.00 / bazLev)).toFixed(dec));
+                tpInp.value = hedefTp;
+
+                if(acikPos){
+                    acikPos.tp = hedefTp;
+                    if(typeof saveDemoData === 'function') saveDemoData();
+                    if(typeof renderDemo === 'function') renderDemo();
+                }
+                if(typeof showToast === 'function') showToast('🎯 +%100 TP Ayarlandı: $' + hedefTp);
+            }
+
+            if(tur === 'SL'){
+                const bazFiyat = acikPos ? acikPos.entry : pr;
+                const bazLev = acikPos ? (acikPos.leverage || lev) : lev;
+                const yon = (acikPos && acikPos.side === 'SHORT') ? -1 : 1;
+                const hedefSl = Number((bazFiyat - yon * bazFiyat * (0.60 / bazLev)).toFixed(dec));
+                slInp.value = hedefSl;
+
+                if(acikPos){
+                    acikPos.sl = hedefSl;
+                    if(typeof saveDemoData === 'function') saveDemoData();
+                    if(typeof renderDemo === 'function') renderDemo();
+                }
+                if(typeof showToast === 'function') showToast('🛑 -%60 SL Ayarlandı: $' + hedefSl);
+            }
+        }
+
+        document.getElementById('btnQuickTP100').onclick = () => hesaplaVeUygula('TP');
+        document.getElementById('btnQuickSL60').onclick = () => hesaplaVeUygula('SL');
+    }
+    setInterval(hizliButonlariKur, 600);
 })();
 </script></body></html>
