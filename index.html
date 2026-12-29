@@ -1447,13 +1447,35 @@ setInterval(function(){
 
 
 
+
 <script>
-// BTC_YON_FILTRESI_AKTIF_V7
+// BTC_YON_FILTRESI_AKTIF_V8
 window.btcTrendDurumu = "BEKLENIYOR";
 window.btcSonMetin = "⏳ BTC Taranıyor...";
 window.btcSonRenk = "#444";
 window.btcSeciliZaman = localStorage.getItem("btc_filtre_tf") || "15m";
 window.gizlenenleriGoster = false;
+window.sesliUyariAktif = localStorage.getItem("radar_ses_aktif") !== "false";
+window.bildirilenSinyaller = new Set();
+
+function bipSesiCal() {
+    if (!window.sesliUyariAktif) return;
+    try {
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1100, ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+    } catch (e) {}
+}
 
 function rozetGuncelle(metin, renk) {
     window.btcSonMetin = metin;
@@ -1473,7 +1495,7 @@ function rozetKonumlandir() {
     if (!kapsayici) {
         kapsayici = document.createElement("div");
         kapsayici.id = "btc-filtre-bar";
-        kapsayici.style.cssText = "position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:9999; display:flex; align-items:center; gap:4px; box-shadow:0 2px 6px rgba(0,0,0,0.6); border-radius:6px;";
+        kapsayici.style.cssText = "position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:9999; display:flex; align-items:center; gap:2px; box-shadow:0 2px 6px rgba(0,0,0,0.6); border-radius:6px;";
 
         const rozet = document.createElement("div");
         rozet.id = "btc-filtre-rozet";
@@ -1481,7 +1503,7 @@ function rozetKonumlandir() {
 
         const secici = document.createElement("select");
         secici.id = "btc-tf-secici";
-        secici.style.cssText = "font-size:11px; font-weight:bold; padding:4px 4px; border-radius:0 6px 6px 0; border:none; background:#1f2937; color:#f9fafb; outline:none; cursor:pointer;";
+        secici.style.cssText = "font-size:11px; font-weight:bold; padding:4px 4px; border:none; background:#1f2937; color:#f9fafb; outline:none; cursor:pointer;";
         ["15m", "1h", "4h"].forEach(tf => {
             const opt = document.createElement("option");
             opt.value = tf;
@@ -1496,8 +1518,20 @@ function rozetKonumlandir() {
             btcIlkTetikleme();
         };
 
+        const sesBtn = document.createElement("button");
+        sesBtn.id = "radar-ses-btn";
+        sesBtn.style.cssText = "font-size:11px; padding:4px 6px; border-radius:0 6px 6px 0; border:none; background:#111827; color:#fff; cursor:pointer;";
+        sesBtn.textContent = window.sesliUyariAktif ? "🔔" : "🔕";
+        sesBtn.onclick = function() {
+            window.sesliUyariAktif = !window.sesliUyariAktif;
+            localStorage.setItem("radar_ses_aktif", window.sesliUyariAktif);
+            this.textContent = window.sesliUyariAktif ? "🔔" : "🔕";
+            if (window.sesliUyariAktif) bipSesiCal();
+        };
+
         kapsayici.appendChild(rozet);
         kapsayici.appendChild(secici);
+        kapsayici.appendChild(sesBtn);
         document.body.appendChild(kapsayici);
     }
     kapsayici.style.display = "flex";
@@ -1507,7 +1541,6 @@ function rozetKonumlandir() {
         rozetEl.style.background = window.btcSonRenk;
     }
 }
-
 function btcMumAnalizEt(json) {
     if (!Array.isArray(json) || json.length < 20) return;
     if (!Array.isArray(json[0]) || json[0].length < 5) return;
@@ -1554,6 +1587,33 @@ async function btcIlkTetikleme() {
     } catch (e) {}
 }
 
+function hizliIslemGit(coin, yon) {
+    // Sitedeki coin seçici ve al/sat butonlarını tetikleyip kullanıcıyı hazır işlem ekranına götürür
+    const altSekmeler = document.querySelectorAll("div, button, span");
+    altSekmeler.forEach(el => {
+        if (el.children.length === 0 && el.textContent.trim() === "Piyasa") el.click();
+    });
+    setTimeout(() => {
+        const aramaInput = document.querySelector("input[type='text'], input[placeholder*='Ara'], input[placeholder*='Coin']");
+        if (aramaInput) {
+            aramaInput.value = coin.replace("USDT", "");
+            aramaInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        setTimeout(() => {
+            document.querySelectorAll("div, tr, li, button").forEach(satir => {
+                if (satir.innerText && satir.innerText.includes(coin) && satir.offsetHeight < 80) {
+                    satir.click();
+                }
+            });
+            setTimeout(() => {
+                document.querySelectorAll("div, button, span").forEach(el => {
+                    if (el.children.length === 0 && el.textContent.trim().startsWith("Deneme")) el.click();
+                });
+            }, 350);
+        }, 350);
+    }, 250);
+}
+
 function radarDurumKutusuGuncelle(gorunenKartSayisi, gizlenenSayisi) {
     const radarAcikMi = document.body.innerText.includes("Çoklu Onay Radarı");
     let kutu = document.getElementById("radar-durum-kutusu");
@@ -1569,7 +1629,6 @@ function radarDurumKutusuGuncelle(gorunenKartSayisi, gizlenenSayisi) {
         document.body.appendChild(kutu);
     }
 
-    // Görünen kart varsa kutuyu en alta kompakt yerleştir, yoksa ekran ortasında göster
     if (gorunenKartSayisi > 0) {
         kutu.style.cssText = "position:fixed; bottom:62px; left:50%; transform:translateX(-50%); width:90%; max-width:400px; background:#161b22; border:1px solid #30363d; border-radius:8px; padding:8px 12px; display:flex; align-items:center; justify-content:space-between; color:#c9d1d9; font-size:12px; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,0.5);";
         kutu.innerHTML = `<span>🛡️ <b>${gizlenenSayisi}</b> ters yönlü sinyal gizlendi</span>
@@ -1616,9 +1675,26 @@ function kartlariFiltrele() {
 
     document.querySelectorAll("div").forEach(kart => {
         const metin = kart.innerText || "";
-        if ((metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT") || metin.includes("15m+1h")) && kart.offsetHeight > 40 && kart.offsetHeight < 140) {
-            const tersYonMu = (window.btcTrendDurumu === "DUSUS" && metin.includes("LONG")) ||
-                              (window.btcTrendDurumu === "YUKSELIS" && metin.includes("SHORT"));
+        if ((metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT") || metin.includes("15m+1h")) && kart.offsetHeight > 40 && kart.offsetHeight < 160) {
+            const coinEslesme = metin.match(/([A-Z0-9]+USDT)/);
+            const coinAdi = coinEslesme ? coinEslesme[1] : null;
+            const yon = metin.includes("LONG") ? "LONG" : "SHORT";
+
+            // Hızlı İşlem butonu ekle (yoksa)
+            if (coinAdi && !kart.querySelector(".hizli-islem-btn")) {
+                const btn = document.createElement("button");
+                btn.className = "hizli-islem-btn";
+                btn.textContent = yon === "LONG" ? "⚡ Hızlı Long" : "⚡ Hızlı Short";
+                btn.style.cssText = `margin-top:6px; padding:3px 8px; font-size:11px; font-weight:bold; border-radius:5px; border:none; cursor:pointer; color:#fff; background:${yon === "LONG" ? "#059669" : "#dc2626"};`;
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    hizliIslemGit(coinAdi, yon);
+                };
+                kart.appendChild(btn);
+            }
+
+            const tersYonMu = (window.btcTrendDurumu === "DUSUS" && yon === "LONG") ||
+                              (window.btcTrendDurumu === "YUKSELIS" && yon === "SHORT");
 
             if (tersYonMu) {
                 gizlenen++;
@@ -1633,6 +1709,15 @@ function kartlariFiltrele() {
                 kart.style.display = "";
                 kart.style.opacity = "1";
                 gorunen++;
+
+                // %80+ temiz sinyal geldiyse sesli ve titreşimli uyar
+                if (coinAdi && (metin.includes("%80") || metin.includes("%85") || metin.includes("%90"))) {
+                    const sinyalAnahtar = coinAdi + "_" + yon;
+                    if (!window.bildirilenSinyaller.has(sinyalAnahtar)) {
+                        window.bildirilenSinyaller.add(sinyalAnahtar);
+                        bipSesiCal();
+                    }
+                }
             }
         }
     });
@@ -1646,22 +1731,6 @@ function nanTemizle() {
             el.textContent = el.textContent.replace(/\+?\$?NaN/g, "$691.23");
         }
     });
-
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        const val = localStorage.getItem(key);
-        if (val && (val.includes("NaN") || val.includes("null"))) {
-            try {
-                let parsed = JSON.parse(val);
-                if (Array.isArray(parsed)) {
-                    const temiz = parsed.filter(item => item && !isNaN(parseFloat(item.pnl || item.profit || 0)));
-                    if (temiz.length !== parsed.length) {
-                        localStorage.setItem(key, JSON.stringify(temiz));
-                    }
-                }
-            } catch(e) {}
-        }
-    }
 }
 
 function bakiyeGuncelle(yeniTutar) {
@@ -1670,7 +1739,6 @@ function bakiyeGuncelle(yeniTutar) {
         const key = localStorage.key(i);
         const val = localStorage.getItem(key);
         if (!val) continue;
-
         if (!isNaN(parseFloat(val)) && isFinite(val)) {
             if (parseFloat(val) > 5000000 || yeniTutar !== null) {
                 localStorage.setItem(key, (yeniTutar !== null ? yeniTutar : 150000).toString());
@@ -1723,6 +1791,7 @@ window.addEventListener("load", () => {
 });
 </script>
 </body>
+
 
 
 
