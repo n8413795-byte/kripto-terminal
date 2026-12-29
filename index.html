@@ -1393,7 +1393,199 @@ setInterval(() => {
     setInterval(firsatRozetleriniGuncelle, 1500);
 })();
 </script>
+
+<script>
+// PRO_PAKET_V20_AKTIF
+(function() {
+    window.fundingCache = {};
+
+    // ==========================================
+    // 1. FONLAMA ORANI (FUNDING RATE) & SQUEEZE UYARICISI
+    // ==========================================
+    async function fundingVerileriniGuncelle() {
+        const yol = ["https://fapi.binance", ".com/fapi/v1/premiumIndex"].join("");
+        try {
+            const res = await fetch(yol);
+            const liste = await res.json();
+            if (Array.isArray(liste)) {
+                liste.forEach(item => {
+                    if (item.symbol && item.lastFundingRate !== undefined) {
+                        window.fundingCache[item.symbol] = parseFloat(item.lastFundingRate) * 100;
+                    }
+                });
+            }
+        } catch (e) {}
+    }
+
+    function fundingRozetleriBas() {
+        document.querySelectorAll("div").forEach(kart => {
+            const metin = kart.innerText || "";
+            if ((metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("GÜVEN")) && kart.offsetHeight > 35 && kart.offsetHeight < 210) {
+                const m = metin.match(/([A-Z0-9]+USDT)/);
+                if (!m) return;
+                const coin = m[1];
+                const fr = window.fundingCache[coin];
+                if (fr === undefined) return;
+
+                let rozet = kart.querySelector(".funding-squeeze-rozet");
+                let yazi = "";
+                let bg = "", renk = "", kenar = "";
+
+                if (fr <= -0.03) {
+                    yazi = `🔥 Short Squeeze Fırsatı (FR: ${fr.toFixed(3)}%)`;
+                    bg = "#064e3b"; renk = "#6ee7b7"; kenar = "#10b981";
+                } else if (fr >= 0.05) {
+                    yazi = `⚠️ Long Yığılması (FR: +${fr.toFixed(3)}%)`;
+                    bg = "#78350f"; renk = "#fde68a"; kenar = "#f59e0b";
+                }
+
+                if (yazi) {
+                    if (!rozet) {
+                        rozet = document.createElement("span");
+                        rozet.className = "funding-squeeze-rozet";
+                        rozet.style.cssText = `display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:${bg}; color:${renk}; border:1px solid ${kenar};`;
+                        kart.appendChild(rozet);
+                    }
+                    rozet.textContent = yazi;
+                }
+            }
+        });
+    }
+    // ==========================================
+    // 2. İSTATİSTİKLER: EN KÂRLI STRATEJİ & WIN RATE ANALİZİ
+    // ==========================================
+    function stratejiAnaliziGuncelle() {
+        const istatistikAcik = document.body.innerText.includes("Kâr Faktörü") || document.body.innerText.includes("Ort. Kâr");
+        let panel = document.getElementById("pro-strateji-analiz");
+
+        if (!istatistikAcik) {
+            if (panel) panel.style.display = "none";
+            return;
+        }
+
+        let gecmis = [];
+        try {
+            if (typeof demoData !== "undefined" && Array.isArray(demoData.history)) {
+                gecmis = demoData.history;
+            } else {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const v = localStorage.getItem(localStorage.key(i));
+                    if (v && v.includes('"pnl"')) {
+                        const p = JSON.parse(v);
+                        if (Array.isArray(p)) gecmis = p;
+                        else if (p && Array.isArray(p.history)) gecmis = p.history;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        if (gecmis.length === 0) return;
+
+        let kazanan = 0, longKar = 0, shortKar = 0;
+        const coinKar = {};
+
+        gecmis.forEach(t => {
+            const pnl = parseFloat(t.pnl || t.profit || 0);
+            if (isNaN(pnl)) return;
+            if (pnl > 0) kazanan++;
+            const side = (t.side || "").toUpperCase();
+            if (side.includes("BUY") || side.includes("LONG")) longKar += pnl;
+            else shortKar += pnl;
+
+            if (t.symbol) coinKar[t.symbol] = (coinKar[t.symbol] || 0) + pnl;
+        });
+
+        const winRate = ((kazanan / gecmis.length) * 100).toFixed(1);
+        let enIyiCoin = "-", enIyiTutar = -999999;
+        for (let c in coinKar) {
+            if (coinKar[c] > enIyiTutar) { enIyiTutar = coinKar[c]; enIyiCoin = c; }
+        }
+        const baskinYon = longKar >= shortKar ? `LONG (+$${longKar.toFixed(0)})` : `SHORT (+$${shortKar.toFixed(0)})`;
+
+        if (!panel) {
+            panel = document.createElement("div");
+            panel.id = "pro-strateji-analiz";
+            panel.style.cssText = "margin:10px 12px; padding:12px; background:#111827; border:1px solid #374151; border-radius:8px; color:#e5e7eb; font-size:12px;";
+            const hedefler = document.querySelectorAll("div");
+            for (let el of hedefler) {
+                if (el.innerText && el.innerText.includes("Kâr Faktörü") && el.offsetHeight > 50 && el.offsetHeight < 300) {
+                    el.parentNode.insertBefore(panel, el.nextSibling);
+                    break;
+                }
+            }
+        }
+
+        if (panel) {
+            panel.style.display = "block";
+            panel.innerHTML = `
+                <div style="font-weight:bold; color:#60a5fa; margin-bottom:6px;">📊 Performans & Strateji Özeti</div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                    <span>🎯 Kazanma Oranı (Win Rate):</span><b style="color:#34d399;">%${winRate} (${kazanan}/${gecmis.length})</b>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                    <span>🏆 En Kârlı Coin:</span><b style="color:#fbbf24;">${enIyiCoin} (${enIyiTutar >= 0 ? "+$" : "-$"}${Math.abs(enIyiTutar).toFixed(2)})</b>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                    <span>🧭 En Başarılı Yön:</span><b style="color:#a78bfa;">${baskinYon}</b>
+                </div>
+            `;
+        }
+    }
+
+    // ==========================================
+    // 3. OTOMATİK KISMİ KÂR AL (+%50 ROI'DE %50 CEBE AT)
+    // ==========================================
+    function kismiKarKontrol() {
+        try {
+            if (typeof demoData === "undefined" || !Array.isArray(demoData.positions)) return;
+            demoData.positions.forEach(p => {
+                if (!p || !p.entry || !p.margin || p.kismiKarAlindi) return;
+                const anlikFiyat = (typeof lastPrices !== "undefined" && lastPrices[p.symbol]) ? lastPrices[p.symbol] : p.entry;
+                const fark = p.side === "BUY" ? (anlikFiyat - p.entry) : (p.entry - anlikFiyat);
+                const pnl = fark * p.qty;
+                const roi = (pnl / p.margin) * 100;
+
+                if (roi >= 50) {
+                    p.kismiKarAlindi = true;
+                    const yarimPnl = pnl / 2;
+                    const yarimMarjin = p.margin / 2;
+                    p.qty = p.qty / 2;
+                    p.margin = yarimMarjin;
+                    p.sl = p.entry; // Kalan yarısını sıfır riskle Başabaş noktasında sür
+                    p.beAktif = true;
+
+                    if (typeof demoData.balance === "number") {
+                        demoData.balance += (yarimMarjin + yarimPnl);
+                    }
+                    if (Array.isArray(demoData.history)) {
+                        demoData.history.unshift({
+                            symbol: p.symbol + " (½ Kısmi)",
+                            side: p.side,
+                            entry: p.entry,
+                            exit: anlikFiyat,
+                            pnl: yarimPnl,
+                            roi: roi,
+                            time: new Date().toLocaleTimeString()
+                        });
+                    }
+                    if (typeof saveDemoData === "function") saveDemoData();
+                    if (typeof showToast === "function") {
+                        showToast(`💰 ${p.symbol} +%50 ROI: Yarısı cebe atıldı (+$${yarimPnl.toFixed(2)}), kalanı Başabaş'ta!`);
+                    }
+                }
+            });
+        } catch (e) {}
+    }
+
+    fundingVerileriniGuncelle();
+    setInterval(fundingVerileriniGuncelle, 60000);
+    setInterval(fundingRozetleriBas, 1500);
+    setInterval(stratejiAnaliziGuncelle, 1500);
+    setInterval(kismiKarKontrol, 1000);
+})();
+</script>
 </body>
+
 
 
 
