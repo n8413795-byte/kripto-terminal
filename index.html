@@ -1127,43 +1127,149 @@ setInterval(yedekButonlariEkle, 1200);
 </script>
 
 
+
 <script>
-// IZ_SUREN_V14_AKTIF
-document.getElementById('btnQuickTP100').onclick = () => hesaplaVeUygula('TP');
-        document.getElementById('btnClearTP').onclick = function(){
-            tpInp.value = '';
-            if(typeof demoData !== 'undefined' && Array.isArray(demoData.positions)){
-                demoData.positions.forEach(p => { p.tp = 0; });
-                if(typeof saveDemoData === 'function') saveDemoData();
-                if(typeof renderDemo === 'function') renderDemo();
+// IZ_SUREN_KALDIRAC_10X_V15
+window.izSurenHedefRoi = parseInt(localStorage.getItem("iz_suren_hedef_roi") || "200");
+
+function kaldirac10xYap() {
+    document.querySelectorAll("select").forEach(sel => {
+        if (sel.innerText && sel.innerText.includes("10x") && sel.innerText.includes("35x")) {
+            if (!sel.dataset.ilk10xYapildi) {
+                sel.value = "10";
+                if (sel.value !== "10") {
+                    for (let opt of sel.options) {
+                        if (opt.text.includes("10x")) { sel.value = opt.value; break; }
+                    }
+                }
+                sel.dispatchEvent(new Event("change", { bubbles: true }));
+                sel.dataset.ilk10xYapildi = "1";
             }
-            if(typeof showToast === 'function') showToast('🚀 TP Sınırı Kaldırıldı: İz Süren Stop ile kâr sınırsız!');
-        };
-        document.getElementById('btnQuickSL60').onclick = () => hesaplaVeUygula('SL');
-    }
-    setInterval(hizliButonlariKur, 600);
-})();
-setInterval(() => {
-    try {
-        if (typeof demoData !== 'undefined' && Array.isArray(demoData.positions)) {
-            // Açık pozisyonlarda otomatik Başabaş (+%20 ROI -> Giriş fiyatına SL) ve İz Süren Stop
-    setInterval(function(){
-        if(typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || typeof allPrices === 'undefined') return;
-        let guncellendi = false;
-
-        demoData.positions.forEach(p => {
-            const cur = allPrices[p.symbol];
-            if(!cur || !p.entry || !p.margin || !p.size) return;
-
-            const yon = (p.side === 'LONG') ? 1 : -1;
-            const pnl = ((cur - p.entry) / p.entry) * p.size * yon;
-            const roi = (pnl / p.margin) * 100;
-            const lev = p.leverage || 15;
         }
-    } catch(e) {}
+    });
+}
+
+function hizliTpSlPaneliEkle() {
+    if (document.getElementById("ozel-izsuren-panel")) return;
+
+    let satinAlBtn = null;
+    document.querySelectorAll("button").forEach(b => {
+        if (b.textContent && b.textContent.trim() === "Satın al") satinAlBtn = b;
+    });
+    if (!satinAlBtn || !satinAlBtn.parentNode) return;
+
+    const panel = document.createElement("div");
+    panel.id = "ozel-izsuren-panel";
+    panel.style.cssText = "margin:8px 0; padding:8px; background:#111827; border:1px solid #374151; border-radius:8px; display:flex; flex-direction:column; gap:8px;";
+
+    // 1. Satır: Hızlı TP %100 ve Zarar Durdur %60 Butonları
+    const btnSatir = document.createElement("div");
+    btnSatir.style.cssText = "display:flex; gap:6px;";
+
+    const tpBtn = document.createElement("button");
+    tpBtn.type = "button";
+    tpBtn.textContent = "🚀 Hızlı TP (%100)";
+    tpBtn.style.cssText = "flex:1; padding:6px; background:#064e3b; color:#34d399; border:1px solid #10b981; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;";
+    tpBtn.onclick = () => hesaplaVeYaz("TP", 100);
+
+    const slBtn = document.createElement("button");
+    slBtn.type = "button";
+    slBtn.textContent = "🛡️ Zarar Durdur (%60)";
+    slBtn.style.cssText = "flex:1; padding:6px; background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;";
+    slBtn.onclick = () => hesaplaVeYaz("SL", 60);
+
+    btnSatir.append(tpBtn, slBtn);
+
+    // 2. Satır: İz Süren Stop %60 - %200 İnce Ayar Kaydırıcısı
+    const sliderSatir = document.createElement("div");
+    sliderSatir.style.cssText = "display:flex; flex-direction:column; gap:3px;";
+    sliderSatir.innerHTML = `
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:#d1d5db;">
+            <span>📈 İz Süren Stop Kâr Hedefi (İnce Ayar):</span>
+            <b id="iz-suren-etiket" style="color:#fbbf24;">%${window.izSurenHedefRoi} ROI</b>
+        </div>
+        <input id="iz-suren-slider" type="range" min="60" max="200" step="5" value="${window.izSurenHedefRoi}" style="width:100%; accent-color:#f59e0b; cursor:pointer;">
+    `;
+
+    panel.append(btnSatir, sliderSatir);
+    satinAlBtn.parentNode.parentNode.insertBefore(panel, satinAlBtn.parentNode);
+
+    const slider = document.getElementById("iz-suren-slider");
+    slider.oninput = function() {
+        window.izSurenHedefRoi = parseInt(this.value);
+        localStorage.setItem("iz_suren_hedef_roi", this.value);
+        document.getElementById("iz-suren-etiket").textContent = "%" + this.value + " ROI";
+    };
+}
+
+function hesaplaVeYaz(tip, roiYuzde) {
+    // Mevcut fiyatı ve kaldıracı ekrandan oku
+    let fiyat = 0;
+    const fEl = document.body.innerText.match(/Bakiye\s*\([A-Z]+\)[\s\S]{0,100}?([0-9]+\.[0-9]+)/);
+    document.querySelectorAll("div, span").forEach(el => {
+        if (el.children.length === 0 && /^\$?[0-9]+\.[0-9]{2,6}$/.test(el.textContent.trim())) {
+            const val = parseFloat(el.textContent.replace("$", ""));
+            if (val > 0 && fiyat === 0) fiyat = val;
+        }
+    });
+
+    let kaldirac = 10;
+    document.querySelectorAll("select").forEach(sel => {
+        if (sel.innerText && sel.innerText.includes("10x")) kaldirac = parseFloat(sel.value) || 10;
+    });
+
+    const inputs = document.querySelectorAll("input[placeholder*='İsteğe bağlı']");
+    if (inputs.length >= 2 && fiyat > 0) {
+        const degisimOrani = (roiYuzde / 100) / kaldirac;
+        if (tip === "TP") {
+            const hedefFiyat = (fiyat * (1 + degisimOrani)).toFixed(fiyat < 1 ? 5 : 2);
+            inputs[0].value = hedefFiyat;
+            inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+        } else {
+            const stopFiyat = (fiyat * (1 - degisimOrani)).toFixed(fiyat < 1 ? 5 : 2);
+            inputs[1].value = stopFiyat;
+            inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+        }
+    }
+}
+
+// Arka planda açık pozisyonları İz Süren Stop (%60 - %200) ile koru
+setInterval(() => {
+    kaldirac10xYap();
+    hizliTpSlPaneliEkle();
+    try {
+        if (typeof demoData !== "undefined" && Array.isArray(demoData.positions)) {
+            demoData.positions.forEach(p => {
+                if (!p || !p.entry || !p.margin) return;
+                const anlikFiyat = (typeof lastPrices !== "undefined" && lastPrices[p.symbol]) ? lastPrices[p.symbol] : p.entry;
+                const fark = p.side === "BUY" ? (anlikFiyat - p.entry) : (p.entry - anlikFiyat);
+                const pnl = fark * p.qty;
+                const roi = (pnl / p.margin) * 100;
+
+                // +%20 ROI üstünde otomatik Başabaş (Giriş fiyatına SL)
+                if (roi >= 20 && !p.beAktif) {
+                    p.sl = p.entry;
+                    p.beAktif = true;
+                }
+                // +%30 ROI üstünde İz Süren Stop aktifleşir ve seçilen %60-%200 hedefe kadar kârı kilitleyerek izler
+                if (roi >= 30) {
+                    p.trailingActive = true;
+                    const izMesafe = p.entry * (0.15 / (p.lev || 10));
+                    const yeniSl = p.side === "BUY" ? (anlikFiyat - izMesafe) : (anlikFiyat + izMesafe);
+                    if (p.side === "BUY" && (!p.sl || yeniSl > p.sl)) p.sl = yeniSl;
+                    if (p.side === "SELL" && (!p.sl || yeniSl < p.sl)) p.sl = yeniSl;
+                }
+                // Seçilen %60-%200 ince ayar ROI hedefine ulaşınca kârı otomatik realize et
+                if (roi >= window.izSurenHedefRoi && typeof closePosition === "function") {
+                    closePosition(p.id, pnl, "İz Süren Stop Hedefi (%" + window.izSurenHedefRoi + ")");
+                }
+            });
+        }
+    } catch (e) {}
 }, 1000);
 </script>
 </body>
+
 
 
 
