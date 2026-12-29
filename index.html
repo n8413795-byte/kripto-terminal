@@ -1312,12 +1312,12 @@ setInterval(function(){
           var marjin = Number(p.margin || 800);
 
           // Eger ROI -60% veya altina dustuyse ANINDA sistemin kendi closePosition fonksiyonuyla kapat
-          if (!p.sl || Number(p.sl) <= 0) {
+          if (!p.sl || Number(p.sl) <= 0 || (p.side === 'BUY' && !p.trailingActive && Number(p.sl) > Number(p.entry))) {
             var lev = Number(p.leverage || 10);
             var ent = Number(p.entry || 0);
             if (ent > 0) {
               var mes = 0.60 / lev;
-              p.sl = p.side === 'BUY' ? Number((ent * (1 - mes)).toFixed(6)) : Number((ent * (1 + mes)).toFixed(6));
+              p.sl = p.side === 'BUY' ? Number((ent * (1 + (0 - mes))).toFixed(6)) : Number((ent * (1 + mes)).toFixed(6));
               localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
             }
           }
