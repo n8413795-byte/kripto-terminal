@@ -1809,7 +1809,38 @@ setInterval(() => {
     setInterval(butonlariEkle, 1000);
 })();
 </script>
+
+<script>
+// OTO_ZARAR_KES_V27
+(function() {
+    setInterval(() => {
+        try {
+            if (typeof demoData === "undefined" || !Array.isArray(demoData.positions)) return;
+            // Kapanma sırasında dizi kaymasını önlemek için kopya üzerinden kontrol et
+            [...demoData.positions].forEach(p => {
+                if (!p || !p.entry || !p.margin || p.otoSlTetiklendi) return;
+                const anlikFiyat = (typeof lastPrices !== "undefined" && lastPrices[p.symbol]) ? lastPrices[p.symbol] : p.entry;
+                const fark = p.side === "BUY" ? (anlikFiyat - p.entry) : (p.entry - anlikFiyat);
+                const pnl = fark * p.qty;
+                const roi = (pnl / p.margin) * 100;
+
+                // Zarar -%60 ROI veya daha derine indiyse likit olmadan otomatik kapat (%40 marjini kurtar)
+                if (roi <= -60) {
+                    p.otoSlTetiklendi = true;
+                    if (typeof closePosition === "function") {
+                        closePosition(p.id, pnl, "Otomatik Zarar Durdur (-%60 ROI)");
+                    }
+                    if (typeof showToast === "function") {
+                        showToast(`🛡️ ${p.symbol} -%60 ROI Zarar Durdur: Pozisyon likit olmadan kapatıldı!`);
+                    }
+                }
+            });
+        } catch (e) {}
+    }, 1000);
+})();
+</script>
 </body>
+
 
 
 
