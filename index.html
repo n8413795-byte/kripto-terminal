@@ -1705,8 +1705,9 @@ setInterval(() => {
 </script>
 
 
+
 <script>
-// KUCUK_MARJIN_V25
+// KUCUK_MARJIN_V26
 (function() {
     window.seciliSabitMarjin = null;
 
@@ -1724,18 +1725,9 @@ setInterval(() => {
         window.seciliSabitMarjin = cebindenCikan;
         const kaldiracliBuyukluk = (cebindenCikan * kaldirac).toFixed(2);
 
-        // 1. Sitenin kendi slider/input değerlerini oransal olarak güncelle
-        const yuzdeOran = Math.min(100, Math.max(0.1, (cebindenCikan / bosBakiye) * 100));
-        const slider = document.querySelector("input[type='range']:not(#iz-suren-slider)");
-        if (slider) {
-            slider.step = "0.01";
-            slider.value = yuzdeOran.toFixed(2);
-            slider.dispatchEvent(new Event("input", { bubbles: true }));
-            slider.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-
-        // 2. Tüm input ve metin alanlarını doğrudan seçilen tutara sabitle
+        // Slider'a DOKUNMA (100%'e fırlamasını engeller), sadece Emir Büyüklüğü kutusunu ve ekran rakamlarını güncelle
         document.querySelectorAll("input").forEach(inp => {
+            if (inp.type === "range") return;
             const pText = inp.parentElement?.parentElement?.innerText || "";
             if (pText.includes("Emir Büyüklüğü")) {
                 inp.value = kaldiracliBuyukluk;
@@ -1748,14 +1740,12 @@ setInterval(() => {
     }
 
     function ekranRakamlariniSabitle(marjin, buyukluk) {
-        // "Başlangıç marjini (Cebinden Çıkan)" satırındaki dolar rakamını doğrudan güncelle
         document.querySelectorAll("div, span").forEach(el => {
             if (el.children.length === 0 && el.textContent) {
                 const txt = el.textContent.trim();
                 if (txt.startsWith("$") && el.parentElement && el.parentElement.innerText.includes("Başlangıç marjini")) {
                     el.textContent = "$" + marjin.toFixed(2);
                 }
-                // Emir Büyüklüğü kutusu div/span ise onu da güncelle
                 if (/^[0-9]+[\.,][0-9]+$/.test(txt) && el.parentElement && el.parentElement.innerText.includes("Emir Büyüklüğü")) {
                     el.textContent = buyukluk.replace(".", ",");
                 }
@@ -1820,6 +1810,7 @@ setInterval(() => {
 })();
 </script>
 </body>
+
 
 
 
