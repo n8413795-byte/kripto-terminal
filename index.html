@@ -1443,24 +1443,45 @@ setInterval(function(){
 
 
 
+
 <script>
-// BTC_YON_FILTRESI_AKTIF_V2
+// BTC_YON_FILTRESI_AKTIF_V3
 window.btcTrendDurumu = "BEKLENIYOR";
+window.btcSonMetin = "⏳ BTC Yükleniyor...";
+window.btcSonRenk = "#444";
 
 function rozetGuncelle(metin, renk) {
+    window.btcSonMetin = metin;
+    window.btcSonRenk = renk;
+    rozetKonumlandir();
+}
+
+function rozetKonumlandir() {
     let rozet = document.getElementById("btc-filtre-rozet");
+    // Sadece Radar sayfası görünürken rozeti göster
+    const radarAcikMi = document.body.innerText.includes("Çoklu Onay Radarı");
+    
+    if (!radarAcikMi) {
+        if (rozet) rozet.style.display = "none";
+        return;
+    }
+
     if (!rozet) {
         rozet = document.createElement("div");
         rozet.id = "btc-filtre-rozet";
-        rozet.style.cssText = "position:fixed; top:52px; right:10px; z-index:9999; font-size:11px; font-weight:bold; padding:4px 8px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.5); pointer-events:none;";
+        rozet.style.cssText = "position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:9999; font-size:11px; font-weight:bold; padding:4px 10px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.6); pointer-events:none; white-space:nowrap;";
         document.body.appendChild(rozet);
     }
-    rozet.textContent = metin;
-    rozet.style.background = renk;
+    rozet.style.display = "block";
+    rozet.textContent = window.btcSonMetin;
+    rozet.style.background = window.btcSonRenk;
     rozet.style.color = "#fff";
 }
 
 function kartlariFiltrele() {
+    rozetKonumlandir();
+    if (window.btcTrendDurumu !== "DUSUS" && window.btcTrendDurumu !== "YUKSELIS") return;
+
     document.querySelectorAll("div").forEach(kart => {
         const metin = kart.innerText || "";
         if ((metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT")) && kart.offsetHeight > 40 && kart.offsetHeight < 140) {
@@ -1476,36 +1497,53 @@ function kartlariFiltrele() {
 }
 
 async function btcTrendGuncelle() {
-    try {
-        const res = await fetch("https://binance.com");
-        const data = await res.json();
-        if (Array.isArray(data) && data.length >= 21) {
-            const kapanislar = data.map(k => parseFloat(k[4]));
-            const sonFiyat = kapanislar[kapanislar.length - 1];
-            const ema20 = kapanislar.slice(-20).reduce((a, b) => a + b, 0) / 20;
-            const oncekiFiyat = kapanislar[kapanislar.length - 4];
+    // Sırasıyla Binance Futures, Binance Spot ve Bybit API dener (biri engellense bile diğeri çalışır)
+    const kaynaklar = [
+        { tip: "binance", url: "https://binance.com" },
+        { tip: "binance", url: "https://binance.com" },
+        { tip: "bybit",   url: "https://bybit.com" }
+    ];
 
-            if (sonFiyat < ema20 && sonFiyat < oncekiFiyat) {
-                window.btcTrendDurumu = "DUSUS";
-                rozetGuncelle("🔴 BTC Düşüşte (Long Kapalı)", "#b91c1c");
-            } else if (sonFiyat > ema20 && sonFiyat > oncekiFiyat) {
-                window.btcTrendDurumu = "YUKSELIS";
-                rozetGuncelle("🟢 BTC Yükselişte (Short Kapalı)", "#15803d");
-            } else {
-                window.btcTrendDurumu = "NOTR";
-                rozetGuncelle("🟡 BTC Yatay (Tümü Açık)", "#a16207");
+    for (let k of kaynaklar) {
+        try {
+            const res = await fetch(k.url);
+            const json = await res.json();
+            let kapanislar = [];
+
+            if (k.tip === "binance" && Array.isArray(json)) {
+                kapanislar = json.map(m => parseFloat(m[4]));
+            } else if (k.tip === "bybit" && json.result && Array.isArray(json.result.list)) {
+                kapanislar = json.result.list.reverse().map(m => parseFloat(m[4]));
             }
-            kartlariFiltrele();
-        }
-    } catch (e) {
-        rozetGuncelle("⚠️ BTC Veri Bekleniyor", "#444");
+
+            if (kapanislar.length >= 21) {
+                const sonFiyat = kapanislar[kapanislar.length - 1];
+                const ema20 = kapanislar.slice(-20).reduce((a, b) => a + b, 0) / 20;
+                const oncekiFiyat = kapanislar[kapanislar.length - 4];
+
+                if (sonFiyat < ema20 && sonFiyat < oncekiFiyat) {
+                    window.btcTrendDurumu = "DUSUS";
+                    rozetGuncelle("🔴 BTC Düşüşte (Long Kapalı)", "#b91c1c");
+                } else if (sonFiyat > ema20 && sonFiyat > oncekiFiyat) {
+                    window.btcTrendDurumu = "YUKSELIS";
+                    rozetGuncelle("🟢 BTC Yükselişte (Short Kapalı)", "#15803d");
+                } else {
+                    window.btcTrendDurumu = "NOTR";
+                    rozetGuncelle("🟡 BTC Yatay (Tümü Açık)", "#a16207");
+                }
+                kartlariFiltrele();
+                return;
+            }
+        } catch (e) {}
     }
+    rozetGuncelle("⚠️ BTC Bağlantı Hatası", "#444");
 }
 
 setInterval(btcTrendGuncelle, 15000);
-setInterval(kartlariFiltrele, 1500);
+setInterval(kartlariFiltrele, 1000);
 window.addEventListener("load", btcTrendGuncelle);
 </script>
 </body>
+
 
 </html>
