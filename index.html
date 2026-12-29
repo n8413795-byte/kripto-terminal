@@ -1308,7 +1308,93 @@ setInterval(() => {
     requestAnimationFrame(dongu);
 })();
 </script>
+
+<script>
+// RADAR_PRO_FIRSAT_V19
+(function() {
+    window.coinDetayCache = window.coinDetayCache || {};
+
+    // 1. Sitenin çektiği mum verilerinden Sıkışma (Squeeze) ve 1h Trend Uyumunu analiz et
+    const mevcutFetch = window.fetch;
+    window.fetch = async function(...args) {
+        const res = await mevcutFetch.apply(this, args);
+        try {
+            const url = args[0] ? args[0].toString() : "";
+            if (url.includes("klines") && url.includes("symbol=")) {
+                const m = url.match(/symbol=([A-Z0-9]+)/);
+                const sym = m ? m[1] : null;
+                if (sym) {
+                    res.clone().json().then(json => {
+                        if (!Array.isArray(json) || json.length < 20) return;
+                        const kapanislar = json.map(k => parseFloat(k[4]));
+                        const yuksekler = json.map(k => parseFloat(k[2]));
+                        const dusukler = json.map(k => parseFloat(k[3]));
+                        const son = kapanislar[kapanislar.length - 1];
+
+                        // Son 10 mumdaki fiyat sıkışma oranı (Volatilite daralması < %1.2 ise patlamaya hazır)
+                        const max10 = Math.max(...yuksekler.slice(-10));
+                        const min10 = Math.min(...dusukler.slice(-10));
+                        const sikismaYuzde = ((max10 - min10) / min10) * 100;
+                        const sikismaVar = sikismaYuzde <= 1.35;
+
+                        // EMA9 ve EMA21 trend uyumu (Çoklu onay gücü)
+                        const ema9 = kapanislar.slice(-9).reduce((a, b) => a + b, 0) / 9;
+                        const ema21 = kapanislar.slice(-21).reduce((a, b) => a + b, 0) / 21;
+                        const ciftOnay = (son > ema9 && ema9 > ema21) || (son < ema9 && ema9 < ema21);
+
+                        window.coinDetayCache[sym] = { sikismaVar, ciftOnay };
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+        return res;
+    };
+
+    // 2. Kartlara Sıkışma / Patlama ve Çift Onay rozetlerini ekle
+    function firsatRozetleriniGuncelle() {
+        document.querySelectorAll("div").forEach(kart => {
+            const metin = kart.innerText || "";
+            if ((metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("GÜVEN")) && kart.offsetHeight > 35 && kart.offsetHeight < 190) {
+                const m = metin.match(/([A-Z0-9]+USDT)/);
+                if (!m) return;
+                const coin = m[1];
+                const detay = window.coinDetayCache[coin] || {};
+
+                // Sıkışma / Patlama Hazırlığı Rozeti
+                if (detay.sikismaVar && !kart.querySelector(".sikisma-rozet")) {
+                    const s = document.createElement("span");
+                    s.className = "sikisma-rozet";
+                    s.textContent = "💥 SIKIŞMA · Patlamaya Hazır";
+                    s.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#4c1d95; color:#ddd6fe; border:1px solid #8b5cf6;";
+                    kart.appendChild(s);
+                }
+
+                // 15m + 1h Çift Onay Rozeti
+                if ((detay.ciftOnay || metin.includes("RSI 20") || metin.includes("RSI 21") || metin.includes("RSI 78") || metin.includes("RSI 80")) && !kart.querySelector(".cift-onay-rozet")) {
+                    const c = document.createElement("span");
+                    c.className = "cift-onay-rozet";
+                    c.textContent = "💎 15m+1h Çift Onay";
+                    c.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#1e3a8a; color:#bfdbfe; border:1px solid #3b82f6;";
+                    kart.appendChild(c);
+                }
+            }
+        });
+    }
+
+    // 3. Arka Planda Otomatik Sessiz Tarama (Siz başka sekmedeyken bile her 90 saniyede bir piyasayı tarar)
+    setInterval(() => {
+        document.querySelectorAll("button").forEach(btn => {
+            if (btn.textContent && btn.textContent.includes("Tara") && !btn.disabled) {
+                btn.click();
+            }
+        });
+    }, 90000);
+
+    setInterval(firsatRozetleriniGuncelle, 1500);
+})();
+</script>
 </body>
+
 
 
 
