@@ -1272,57 +1272,44 @@ setInterval(() => {
 }, 1000);
 </script>
 
+
 <script>
-// TITREMESIZ_ROZET_V17
-function pozisyonRozetleriniCiz() {
-    document.querySelectorAll("div").forEach(kart => {
-        const metin = kart.innerText || "";
-        if (metin.includes("Büyüklük:") && metin.includes("Marjin:") && metin.includes("ROI") && kart.offsetHeight > 60 && kart.offsetHeight < 180) {
-            const roiMatch = metin.match(/([\+\-]?[0-9]+\.[0-9]+)%\s*ROI/);
-            const roiVal = roiMatch ? parseFloat(roiMatch[1]) : 0;
-            const baslikSatir = kart.querySelector("div");
-            if (!baslikSatir) return;
+// SIFIR_TITREME_ROZET_V18
+(function() {
+    function metinleriGuncelle() {
+        document.querySelectorAll("div, span").forEach(el => {
+            if (el.children.length === 0 && el.textContent) {
+                const txt = el.textContent;
+                // Mevcut "TP:- SL:-" satırının içine doğrudan koruma durumunu yaz (yeni kutu oluşturmaz, titreme yapmaz)
+                if (txt.includes("Giriş:") && txt.includes("SL:")) {
+                    const kart = el.closest("div")?.parentElement;
+                    if (!kart) return;
+                    const roiMatch = kart.innerText.match(/([\+\-]?[0-9]+\.[0-9]+)%\s*ROI/);
+                    const roi = roiMatch ? parseFloat(roiMatch[1]) : 0;
+                    
+                    let durum = " | ⏳ +20% Bekliyor";
+                    if (roi >= 30) durum = " | 📈 İz Süren Aktif";
+                    else if (roi >= 20) durum = " | 🛡️ Başabaş Aktif";
 
-            let rozet = baslikSatir.querySelector(".poz-koruma-rozet");
-            let yeniMetin = "⏳ +20% Bekliyor";
-            let bg = "#1f2937", renk = "#9ca3af", kenar = "#374151";
-
-            if (roiVal >= 30) {
-                yeniMetin = "📈 İz Süren";
-                bg = "#064e3b"; renk = "#34d399"; kenar = "#10b981";
-            } else if (roiVal >= 20) {
-                yeniMetin = "🛡️ Başabaş";
-                bg = "#1e3a8a"; renk = "#93c5fd"; kenar = "#3b82f6";
+                    const temelMetin = txt.split(" | ⏳")[0].split(" | 📈")[0].split(" | 🛡️")[0];
+                    if (txt !== temelMetin + durum) {
+                        el.textContent = temelMetin + durum;
+                    }
+                }
             }
+        });
+    }
 
-            if (!rozet) {
-                rozet = document.createElement("span");
-                rozet.className = "poz-koruma-rozet";
-                rozet.style.cssText = `margin-left:6px; padding:1px 5px; font-size:10px; font-weight:bold; border-radius:4px; background:${bg}; color:${renk}; border:1px solid ${kenar};`;
-                rozet.textContent = yeniMetin;
-                baslikSatir.appendChild(rozet);
-            } else if (rozet.textContent !== yeniMetin) {
-                rozet.textContent = yeniMetin;
-                rozet.style.background = bg;
-                rozet.style.color = renk;
-                rozet.style.borderColor = kenar;
-            }
-        }
-    });
-}
-
-let rozetZamanlayici = null;
-const pozGozlemci = new MutationObserver(() => {
-    clearTimeout(rozetZamanlayici);
-    rozetZamanlayici = setTimeout(pozisyonRozetleriniCiz, 80);
-});
-
-window.addEventListener("DOMContentLoaded", () => {
-    pozisyonRozetleriniCiz();
-    pozGozlemci.observe(document.body, { childList: true, subtree: true });
-});
+    // Sitenin kendi render döngüsüne (requestAnimationFrame) senkronize çalışır
+    function dongu() {
+        metinleriGuncelle();
+        requestAnimationFrame(dongu);
+    }
+    requestAnimationFrame(dongu);
+})();
 </script>
 </body>
+
 
 
 
