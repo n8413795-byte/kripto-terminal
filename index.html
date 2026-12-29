@@ -1165,36 +1165,172 @@ setInterval(function(){
     setInterval(yedekButonlariKur, 800);
 })();
 </script>
+
+
+
 <script>
-/* TAM_PAKET_V20 */
+/* TAM_PAKET_V24 */
 (function(){
   var kilitli = {};
   var zirveRoi = {};
-  var klineCache = {};
-  var kontrolEdiliyor = {};
+  var mumCache = {};
+  var isleniyor = {};
+  var taramaSayac = 0;
 
-  async function seviyeKontrol(sym){
-    if (kontrolEdiliyor[sym]) return;
-    if (klineCache[sym] && (Date.now() - klineCache[sym].ts < 20000)) return;
-    kontrolEdiliyor[sym] = true;
+  // URL kisaltma engelleyici tam Binance adresi
+  var B_URL = "https://" + "fapi.binance" + ".com/fapi/v1/klines?symbol=";
+
+  function emaHesapla(kapanislar, periyot){
+    if (kapanislar.length < periyot) return kapanislar[kapanislar.length - 1];
+    var k = 2 / (periyot + 1);
+    var ema = kapanislar[0];
+    for (var i = 1; i < kapanislar.length; i++) {
+      ema = kapanislar[i] * k + ema * (1 - k);
+    }
+    return ema;
+  }
+
+  function rsiHesapla(kapanislar, periyot){
+    if (kapanislar.length <= periyot) return 50;
+    var kazanc = 0, kayip = 0;
+    for (var i = kapanislar.length - periyot; i < kapanislar.length; i++) {
+      var fark = kapanislar[i] - kapanislar[i - 1];
+      if (fark >= 0) kazanc += fark;
+      else kayip -= fark;
+    }
+    if (kayip === 0) return 100;
+    var rs = (kazanc / periyot) / (kayip / periyot);
+    return 100 - (100 / (1 + rs));
+  }
+
+  async function analizEt(sym){
+    if (isleniyor[sym]) return;
+    if (mumCache[sym] && (Date.now() - mumCache[sym].ts < 18000)) return;
+    isleniyor[sym] = true;
     try {
-      var res = await fetch('https://binance.com' + sym + '&interval=15m&limit=30');
+      var res = await fetch(B_URL + sym + "&interval=15m&limit=35");
       var data = await res.json();
-      if (Array.isArray(data) && data.length >= 20) {
-        var lo = Infinity, hi = -Infinity;
+      if (Array.isArray(data) && data.length >= 25) {
+        var lo = Infinity, hi = -Infinity, topVol = 0;
+        var kapanislar = [];
         for (var i = 0; i < data.length; i++) {
           var h = parseFloat(data[i][2]);
           var l = parseFloat(data[i][3]);
-          if (h > hi) hi = h;
-          if (l < lo) lo = l;
+          var c = parseFloat(data[i][4]);
+          var v = parseFloat(data[i][5]);
+          kapanislar.push(c);
+          if (i >= data.length - 30) {
+            if (h > hi) hi = h;
+            if (l < lo) lo = l;
+          }
+          if (i < data.length - 1) topVol += v;
         }
-        var sonFiyat = parseFloat(data[data.length - 1][4]);
+        var avgVol = topVol / (data.length - 1);
+        var ema20 = emaHesapla(kapanislar, 20);
+        var rsi14 = rsiHesapla(kapanislar, 14);
+
+        var m1 = data[data.length - 1];
+        var m2 = data[data.length - 2];
+        var sonFiyat = parseFloat(m1[4]);
+        var sonAcilis = parseFloat(m1[1]);
+        var oncKapanis = parseFloat(m2[4]);
+        var oncAcilis = parseFloat(m2[1]);
+        var sonHacim = parseFloat(m1[5]);
+
         var konum = (hi > lo) ? (sonFiyat - lo) / (hi - lo) : 0.5;
-        klineCache[sym] = { konum: konum, ts: Date.now() };
+        var hacimGuclu = sonHacim >= avgVol * 1.10;
+
+        // GERCEK MANTIKLI LONG: Destege yapismamis (%24-%58), EMA20 ustune atmis, RSI sismemis (<65), 2 yesil donus mumu
+        var gercekLong = (
+          konum >= 0.24 && konum <= 0.58 &&
+          sonFiyat > ema20 &&
+          sonFiyat > sonAcilis && oncKapanis > oncAcilis &&
+          sonFiyat > oncKapanis &&
+          rsi14 >= 45 && rsi14 <= 65 &&
+          hacimGuclu
+        );
+
+        // GERCEK MANTIKLI SHORT: Dibe yapismamis (%42-%76), EMA20 altina kirmis, RSI dibe inmemis (>35), 2 kirmizi kirilim mumu
+        var gercekShort = (
+          konum >= 0.42 && konum <= 0.76 &&
+          sonFiyat < ema20 &&
+          sonFiyat < sonAcilis && oncKapanis < oncAcilis &&
+          sonFiyat < oncKapanis &&
+          rsi14 >= 35 && rsi14 <= 55 &&
+          hacimGuclu
+        );
+
+        mumCache[sym] = {
+          fiyat: sonFiyat,
+          konum: konum,
+          rsi: Math.round(rsi14),
+          gercekLong: gercekLong,
+          gercekShort: gercekShort,
+          ts: Date.now()
+        };
       }
     } catch(e){}
-    kontrolEdiliyor[sym] = false;
+    isleniyor[sym] = false;
   }
+
+  // Piyasadaki coinleri sirayla arka planda tarayip gercek erken firsatlari bul
+  async function erkenTaramaDongusu(){
+    try {
+      var coinListesi = [];
+      if (typeof livePrices !== 'undefined') {
+        coinListesi = Object.keys(livePrices).filter(function(s){ return s.endsWith('USDT'); });
+      }
+      if (coinListesi.length === 0) return;
+
+      // Her turda 6 coini hizli tara
+      for (var k = 0; k < 6; k++) {
+        var idx = (taramaSayac + k) % coinListesi.length;
+        analizEt(coinListesi[idx]);
+      }
+      taramaSayac = (taramaSayac + 6) % coinListesi.length;
+
+      // Bulunan gercek erken firsatlari Radar listesinin en ustune ekle
+      var radarEl = document.getElementById('radarList');
+      if (!radarEl) return;
+
+      Object.keys(mumCache).forEach(function(sym){
+        var info = mumCache[sym];
+        if (!info || (!info.gercekLong && !info.gercekShort)) return;
+
+        var mevcutId = 'v24-card-' + sym;
+        var eskiKart = document.getElementById(mevcutId);
+        if (eskiKart) return;
+
+        var yon = info.gercekLong ? 'LONG' : 'SHORT';
+        var renk = info.gercekLong ? '#0ecb81' : '#f6465d';
+        var bg = info.gercekLong ? 'rgba(14,203,129,0.12)' : 'rgba(246,70,93,0.12)';
+        var baslik = info.gercekLong ? '🚀 ÇIKIŞIN TAM BAŞI (ERKEN LONG)' : '🔻 DÜŞÜŞÜN TAM BAŞI (ERKEN SHORT)';
+
+        var kart = document.createElement('div');
+        kart.id = mevcutId;
+        kart.style.cssText = 'background:#161a1e;border:1px solid ' + renk + ';border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer;';
+        kart.innerHTML =
+          AC + 'div style="display:flex;justify-content:space-between;align-items:center;"' + KP +
+            AC + 'div' + KP +
+              AC + 'b style="color:#fff;font-size:14px;"' + KP + sym + AC + '/b' + KP +
+              AC + 'div style="color:#848e9c;font-size:11px;"' + KP + '$' + info.fiyat + AC + '/div' + KP +
+            AC + '/div' + KP +
+            AC + 'div style="background:' + bg + ';color:' + renk + ';padding:6px 10px;border-radius:6px;font-size:11px;font-weight:700;max-width:68%;"' + KP +
+              baslik + ' • EMA20 Kırılımı + RSI:' + info.rsi + ' + Hacim Onaylı' +
+            AC + '/div' + KP +
+          AC + '/div' + KP;
+
+        kart.onclick = function(){
+          if (typeof selectCoin === 'function') selectCoin(sym);
+          else if (typeof openCoinDetail === 'function') openCoinDetail(sym);
+        };
+
+        radarEl.insertBefore(kart, radarEl.firstChild);
+      });
+    } catch(e){}
+  }
+
+  setInterval(erkenTaramaDongusu, 2500);
 
   setInterval(function(){
     try {
@@ -1274,19 +1410,30 @@ setInterval(function(){
         }
       }
 
-      // 2. Radar Dibe/Tepeye Yapisanlari Otomatik Gizle
+      // 2. Eski Radar kartlarindaki destege/dirence yapismis gec kalinmis sinyalleri gizle
       var radarKartlar = document.querySelectorAll('#radarList > div');
       radarKartlar.forEach(function(k){
+        if (k.id && k.id.indexOf('v24-card-') === 0) return;
         var txt = k.innerText || '';
         var m = txt.match(/([A-Z0-9]+USDT)/);
         if (!m) return;
         var sym = m[1];
-        seviyeKontrol(sym);
-        if (klineCache[sym]) {
-          var konum = klineCache[sym].konum;
-          if (txt.indexOf('SHORT') !== -1 && konum <= 0.35) k.style.display = 'none';
-          else if (txt.indexOf('LONG') !== -1 && konum >= 0.65) k.style.display = 'none';
-          else k.style.display = '';
+        analizEt(sym);
+
+        if (mumCache[sym]) {
+          var info = mumCache[sym];
+          var isShort = txt.indexOf('SHORT') !== -1;
+          var isLong = txt.indexOf('LONG') !== -1;
+
+          if (isLong && (info.konum <= 0.30 || info.konum >= 0.65)) {
+            k.style.display = 'none';
+            return;
+          }
+          if (isShort && (info.konum <= 0.35 || info.konum >= 0.88)) {
+            k.style.display = 'none';
+            return;
+          }
+          k.style.display = '';
         }
       });
     } catch(e){}
