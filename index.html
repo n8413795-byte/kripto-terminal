@@ -171,26 +171,35 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
-                    /* RADAR_TEPE_DONUS_V14 */
+                    /* RADAR_TEPE_DONUS_V15 */
                 var konum90 = rng > 0 ? (lastPr - lo) / rng : 0.5;
                 var yakinKonum = konum90;
+                var yLo = lo, yHi = hi;
                 if (typeof cs !== 'undefined' && Array.isArray(cs) && cs.length >= 25) {
                   var son25 = cs.slice(-25);
-                  var yLo = Math.min.apply(null, son25.map(function(x){ return Number(x.low || x[3]); }));
-                  var yHi = Math.max.apply(null, son25.map(function(x){ return Number(x.high || x[2]); }));
+                  yLo = Math.min.apply(null, son25.map(function(x){ return Number(x.low || x[3]); }));
+                  yHi = Math.max.apply(null, son25.map(function(x){ return Number(x.high || x[2]); }));
                   if (yHi > yLo) yakinKonum = (lastPr - yLo) / (yHi - yLo);
                 }
 
-                // Hem 90 mumluk hem son 25 mumluk (DESTEK 1x / DIRENC 1x) yakinlik yasagi
-                if ((konum90 >= 0.80 || yakinKonum >= 0.80) && !isPump) { longSc = 0; longR.push('⛔ Dirençte LONG Yasak'); }
-                if ((konum90 <= 0.20 || yakinKonum <= 0.20) && !isDump) { shortSc = 0; shortR.push('⛔ Destekte SHORT Yasak'); }
-
-                // Tepe / Dip Erken Donus Yakalayici
-                if (konum90 >= 0.62 && konum90 <= 0.85 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.05) {
-                  shortSc += 35; shortR.push('🎯 TEPE DÖNÜŞ SHORT');
+                // 1. TUKENMIS TREND VE DIP/TEPE YASAGI (isDump/isPump olsa bile en dipten SHORT / en tepeden LONG yasak!)
+                if (konum90 <= 0.22 || yakinKonum <= 0.22) {
+                  shortSc -= 55;
+                  shortR.push('⛔ Dipte Geç Kalındı');
                 }
-                if (konum90 <= 0.38 && konum90 >= 0.15 && isRising && prevC && prevC.close > prevC.open && lastC.vol > avgVol * 1.05) {
-                  longSc += 35; longR.push('🎯 DİP DÖNÜŞ LONG');
+                if (konum90 >= 0.78 || yakinKonum >= 0.78) {
+                  longSc -= 55;
+                  longR.push('⛔ Tepede Geç Kalındı');
+                }
+
+                // 2. TAZE KIRILIM VE ERKEN DONUS YAKALAYICI (Sadece yolun basindaki %30-%75 orta/ust bolgede odul verir)
+                if (konum90 >= 0.45 && konum90 <= 0.85 && yakinKonum >= 0.35 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.05) {
+                  shortSc += 35;
+                  shortR.push('⚡ TAZE DÜŞÜŞ BAŞLANGICI');
+                }
+                if (konum90 <= 0.55 && konum90 >= 0.15 && yakinKonum <= 0.65 && isRising && prevC && prevC.close > prevC.open && lastC.vol > avgVol * 1.05) {
+                  longSc += 35;
+                  longR.push('⚡ TAZE YÜKSELİŞ BAŞLANGICI');
                 }
                 /* RADAR_SD_ERKEN_V1 */
                 if(atSupport && isRising){ longSc+=25; longR.push('🛡️ Destek Sekmesi'); }
