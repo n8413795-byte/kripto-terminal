@@ -1704,9 +1704,12 @@ setInterval(() => {
 })();
 </script>
 
+
 <script>
-// KUCUK_MARJIN_V24
+// KUCUK_MARJIN_V25
 (function() {
+    window.seciliSabitMarjin = null;
+
     function kucukMarjinAyarla(tip, deger) {
         let bosBakiye = 60000;
         const bMatch = document.body.innerText.match(/Boş Bakiye:\s*\$([0-9,\.]+)/);
@@ -1717,15 +1720,45 @@ setInterval(() => {
             if (sel.innerText && sel.innerText.includes("10x")) kaldirac = parseFloat(sel.value) || 10;
         });
 
-        const hedefMarjin = tip === "USD" ? deger : (bosBakiye * (deger / 100));
-        const emirBuyuklugu = (hedefMarjin * kaldirac).toFixed(2);
+        const cebindenCikan = tip === "USD" ? deger : parseFloat((bosBakiye * (deger / 100)).toFixed(2));
+        window.seciliSabitMarjin = cebindenCikan;
+        const kaldiracliBuyukluk = (cebindenCikan * kaldirac).toFixed(2);
 
+        // 1. Sitenin kendi slider/input değerlerini oransal olarak güncelle
+        const yuzdeOran = Math.min(100, Math.max(0.1, (cebindenCikan / bosBakiye) * 100));
+        const slider = document.querySelector("input[type='range']:not(#iz-suren-slider)");
+        if (slider) {
+            slider.step = "0.01";
+            slider.value = yuzdeOran.toFixed(2);
+            slider.dispatchEvent(new Event("input", { bubbles: true }));
+            slider.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+
+        // 2. Tüm input ve metin alanlarını doğrudan seçilen tutara sabitle
         document.querySelectorAll("input").forEach(inp => {
-            const ustMetin = inp.parentElement?.parentElement?.innerText || "";
-            if (ustMetin.includes("Emir Büyüklüğü")) {
-                inp.value = emirBuyuklugu;
+            const pText = inp.parentElement?.parentElement?.innerText || "";
+            if (pText.includes("Emir Büyüklüğü")) {
+                inp.value = kaldiracliBuyukluk;
                 inp.dispatchEvent(new Event("input", { bubbles: true }));
                 inp.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        });
+
+        ekranRakamlariniSabitle(cebindenCikan, kaldiracliBuyukluk);
+    }
+
+    function ekranRakamlariniSabitle(marjin, buyukluk) {
+        // "Başlangıç marjini (Cebinden Çıkan)" satırındaki dolar rakamını doğrudan güncelle
+        document.querySelectorAll("div, span").forEach(el => {
+            if (el.children.length === 0 && el.textContent) {
+                const txt = el.textContent.trim();
+                if (txt.startsWith("$") && el.parentElement && el.parentElement.innerText.includes("Başlangıç marjini")) {
+                    el.textContent = "$" + marjin.toFixed(2);
+                }
+                // Emir Büyüklüğü kutusu div/span ise onu da güncelle
+                if (/^[0-9]+[\.,][0-9]+$/.test(txt) && el.parentElement && el.parentElement.innerText.includes("Emir Büyüklüğü")) {
+                    el.textContent = buyukluk.replace(".", ",");
+                }
             }
         });
     }
@@ -1757,17 +1790,37 @@ setInterval(() => {
             btn.type = "button";
             btn.textContent = s.etiket;
             btn.style.cssText = "flex:1; min-width:46px; padding:5px 4px; background:#1f2937; color:#fbbf24; border:1px solid #374151; border-radius:5px; font-size:11px; font-weight:bold; cursor:pointer;";
-            btn.onclick = () => kucukMarjinAyarla(s.tip, s.deger);
+            btn.onclick = () => {
+                bar.querySelectorAll("button").forEach(x => x.style.borderColor = "#374151");
+                btn.style.borderColor = "#fbbf24";
+                kucukMarjinAyarla(s.tip, s.deger);
+            };
             bar.appendChild(btn);
         });
 
         hedefSatir.parentNode.insertBefore(bar, hedefSatir.nextSibling);
     }
 
+    // Satın al / Sat basıldığında seçili sabit marjini (Cebinden Çıkanı) koru
+    document.addEventListener("click", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn || !window.seciliSabitMarjin) return;
+        const txt = btn.textContent.trim();
+        if (txt === "Satın al" || txt === "Sat") {
+            let kaldirac = 10;
+            document.querySelectorAll("select").forEach(sel => {
+                if (sel.innerText && sel.innerText.includes("10x")) kaldirac = parseFloat(sel.value) || 10;
+            });
+            const buyukluk = (window.seciliSabitMarjin * kaldirac).toFixed(2);
+            ekranRakamlariniSabitle(window.seciliSabitMarjin, buyukluk);
+        }
+    }, true);
+
     setInterval(butonlariEkle, 1000);
 })();
 </script>
 </body>
+
 
 
 
