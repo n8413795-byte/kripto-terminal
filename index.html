@@ -1293,17 +1293,22 @@ setInterval(function(){
 
 
 
+
+
+
 <script>
-/* GERCEK_CLOSE_V9 */
+/* GERCEK_CLOSE_V10 */
 (function(){
   var kilitli = {};
+  var zirveRoi = {};
+
   setInterval(function(){
     try {
       var veri = JSON.parse(localStorage.getItem('kripto_pro_v2') || 'null');
       if (!veri || !Array.isArray(veri.positions)) return;
       var degisti = false;
 
-      // 1. SL bossa veya BUY'da hataliysa dogru yone (asagi) yaz
+      // 1. SL bossa veya BUY'da hataliysa dogru yone yaz
       veri.positions.forEach(function(p){
         var lev = Number(p.leverage || 10);
         var ent = Number(p.entry || 0);
@@ -1320,13 +1325,7 @@ setInterval(function(){
         }
       });
 
-      if (degisti) {
-        localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
-        if (typeof demoData !== 'undefined') demoData.positions = veri.positions;
-        if (typeof renderPositions === 'function') renderPositions();
-      }
-
-      // 2. Sayfadaki her 'Kapat' butonunun ait oldugu karti bul ve ROI/SL kontrolu yap
+      // 2. Kartlardaki canli ROI ve SL kontrolu
       var butonlar = document.querySelectorAll('button');
       butonlar.forEach(function(btn){
         if ((btn.innerText || '').trim() !== 'Kapat') return;
@@ -1345,9 +1344,28 @@ setInterval(function(){
           var p = veri.positions.find(function(x){ return x.symbol === sembol; });
           if (!p || kilitli[p.id]) return;
 
+          var lev = Number(p.leverage || 10);
           var ent = Number(p.entry || 0);
           var sl = Number(p.sl || 0);
           var marjin = Number(p.margin || 800);
+
+          if (!zirveRoi[p.id] || roi > zirveRoi[p.id]) zirveRoi[p.id] = roi;
+          var zirve = zirveRoi[p.id];
+
+          // Esnek Buyuk Trend Iz Suren Stop Kademeleri
+          var hedefKilit = null;
+          if (zirve >= 80) hedefKilit = zirve - 25;      // +80% uzeri: 25 puan nefes payi (+200% hedefi icin)
+          else if (zirve >= 25) hedefKilit = zirve - 15; // +25% - +79% arasi: 15 puan takip payi
+          else if (zirve >= 12) hedefKilit = 1.5;        // +12% uzeri: Basabas (+komisyon)
+
+          if (hedefKilit !== null && ent > 0) {
+            var kilitFark = (hedefKilit / 100) / lev;
+            var yeniSl = p.side === 'BUY' ? Number((ent * (1 + kilitFark)).toFixed(6)) : Number((ent * (1 + (0 - kilitFark))).toFixed(6));
+            if (p.side === 'BUY' && yeniSl > sl) { p.sl = yeniSl; sl = yeniSl; p.trailingActive = true; degisti = true; }
+            if (p.side === 'SELL' && (sl <= 0 || yeniSl < sl)) { p.sl = yeniSl; sl = yeniSl; p.trailingActive = true; degisti = true; }
+          }
+
+          // Kapatma kontrolu
           var basabasVar = metin.indexOf('Başabaş') !== -1 || metin.indexOf('İz Süren') !== -1;
           var basabasKirildi = (basabasVar || (sl > 0 && ((p.side === 'BUY' && sl >= ent) || (p.side === 'SELL' && sl <= ent)))) && roi <= -1.0;
 
@@ -1355,14 +1373,18 @@ setInterval(function(){
             kilitli[p.id] = true;
             var kapanisPnl = basabasKirildi ? 0 : (pnl < -marjin * 0.60 ? Number((-marjin * 0.60).toFixed(2)) : pnl);
             var sebep = basabasKirildi ? 'Başabaş / İz Süren Stop' : 'SL Stop (-%60)';
-            if (typeof closePosition === 'function') {
-              closePosition(p.id, kapanisPnl, sebep);
-            } else {
-              btn.click();
-            }
+            if (typeof closePosition === 'function') closePosition(p.id, kapanisPnl, sebep);
           }
         }
       });
+
+      if (degisti) {
+        localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
+        if (typeof demoData !== 'undefined') {
+          demoData.positions = veri.positions;
+          if (typeof renderPositions === 'function') renderPositions();
+        }
+      }
     } catch(e){}
   }, 1000);
 })();
