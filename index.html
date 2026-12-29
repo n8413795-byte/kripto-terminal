@@ -1446,11 +1446,14 @@ setInterval(function(){
 
 
 
+
 <script>
-// BTC_YON_FILTRESI_AKTIF_V6
+// BTC_YON_FILTRESI_AKTIF_V7
 window.btcTrendDurumu = "BEKLENIYOR";
 window.btcSonMetin = "⏳ BTC Taranıyor...";
 window.btcSonRenk = "#444";
+window.btcSeciliZaman = localStorage.getItem("btc_filtre_tf") || "15m";
+window.gizlenenleriGoster = false;
 
 function rozetGuncelle(metin, renk) {
     window.btcSonMetin = metin;
@@ -1459,24 +1462,50 @@ function rozetGuncelle(metin, renk) {
 }
 
 function rozetKonumlandir() {
-    let rozet = document.getElementById("btc-filtre-rozet");
+    let kapsayici = document.getElementById("btc-filtre-bar");
     const radarAcikMi = document.body.innerText.includes("Çoklu Onay Radarı");
     if (!radarAcikMi) {
-        if (rozet) rozet.style.display = "none";
+        if (kapsayici) kapsayici.style.display = "none";
         const bilgiKutu = document.getElementById("radar-durum-kutusu");
         if (bilgiKutu) bilgiKutu.style.display = "none";
         return;
     }
-    if (!rozet) {
-        rozet = document.createElement("div");
+    if (!kapsayici) {
+        kapsayici = document.createElement("div");
+        kapsayici.id = "btc-filtre-bar";
+        kapsayici.style.cssText = "position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:9999; display:flex; align-items:center; gap:4px; box-shadow:0 2px 6px rgba(0,0,0,0.6); border-radius:6px;";
+
+        const rozet = document.createElement("div");
         rozet.id = "btc-filtre-rozet";
-        rozet.style.cssText = "position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:9999; font-size:11px; font-weight:bold; padding:4px 10px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.6); pointer-events:none; white-space:nowrap;";
-        document.body.appendChild(rozet);
+        rozet.style.cssText = "font-size:11px; font-weight:bold; padding:4px 8px; border-radius:6px 0 0 6px; white-space:nowrap; color:#fff;";
+
+        const secici = document.createElement("select");
+        secici.id = "btc-tf-secici";
+        secici.style.cssText = "font-size:11px; font-weight:bold; padding:4px 4px; border-radius:0 6px 6px 0; border:none; background:#1f2937; color:#f9fafb; outline:none; cursor:pointer;";
+        ["15m", "1h", "4h"].forEach(tf => {
+            const opt = document.createElement("option");
+            opt.value = tf;
+            opt.textContent = tf;
+            if (tf === window.btcSeciliZaman) opt.selected = true;
+            secici.appendChild(opt);
+        });
+        secici.onchange = function() {
+            window.btcSeciliZaman = this.value;
+            localStorage.setItem("btc_filtre_tf", this.value);
+            rozetGuncelle("⏳ BTC (" + this.value + ") Yükleniyor...", "#444");
+            btcIlkTetikleme();
+        };
+
+        kapsayici.appendChild(rozet);
+        kapsayici.appendChild(secici);
+        document.body.appendChild(kapsayici);
     }
-    rozet.style.display = "block";
-    rozet.textContent = window.btcSonMetin;
-    rozet.style.background = window.btcSonRenk;
-    rozet.style.color = "#fff";
+    kapsayici.style.display = "flex";
+    const rozetEl = document.getElementById("btc-filtre-rozet");
+    if (rozetEl) {
+        rozetEl.textContent = window.btcSonMetin;
+        rozetEl.style.background = window.btcSonRenk;
+    }
 }
 
 function btcMumAnalizEt(json) {
@@ -1508,7 +1537,7 @@ window.fetch = async function(...args) {
     const response = await orijinalFetch.apply(this, args);
     try {
         const urlStr = args[0] ? args[0].toString() : "";
-        if (urlStr.includes("BTCUSDT") && urlStr.includes("klines")) {
+        if (urlStr.includes("BTCUSDT") && urlStr.includes("klines") && urlStr.includes("interval=" + window.btcSeciliZaman)) {
             const klon = response.clone();
             klon.json().then(data => btcMumAnalizEt(data)).catch(() => {});
         }
@@ -1517,7 +1546,7 @@ window.fetch = async function(...args) {
 };
 
 async function btcIlkTetikleme() {
-    const yol = ["https://fapi.binance", ".com/fapi/v1/klines", "?symbol=BTCUSDT&interval=15m&limit=25"].join("");
+    const yol = ["https://fapi.binance", ".com/fapi/v1/klines", "?symbol=BTCUSDT&interval=", window.btcSeciliZaman, "&limit=25"].join("");
     try {
         const res = await orijinalFetch(yol);
         const data = await res.json();
@@ -1529,7 +1558,7 @@ function radarDurumKutusuGuncelle(gorunenKartSayisi, gizlenenSayisi) {
     const radarAcikMi = document.body.innerText.includes("Çoklu Onay Radarı");
     let kutu = document.getElementById("radar-durum-kutusu");
 
-    if (!radarAcikMi || gorunenKartSayisi > 0) {
+    if (!radarAcikMi || (gorunenKartSayisi > 0 && gizlenenSayisi === 0)) {
         if (kutu) kutu.style.display = "none";
         return;
     }
@@ -1537,23 +1566,46 @@ function radarDurumKutusuGuncelle(gorunenKartSayisi, gizlenenSayisi) {
     if (!kutu) {
         kutu = document.createElement("div");
         kutu.id = "radar-durum-kutusu";
-        kutu.style.cssText = "position:fixed; top:110px; left:50%; transform:translateX(-50%); width:88%; max-width:380px; background:#161b22; border:1px solid #30363d; border-radius:10px; padding:16px; text-align:center; color:#c9d1d9; font-size:13px; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,0.4);";
         document.body.appendChild(kutu);
     }
 
-    kutu.style.display = "block";
-    if (window.btcTrendDurumu === "DUSUS") {
-        kutu.innerHTML = `<div style="font-size:20px; margin-bottom:6px;">🛡️</div>
-            <div style="font-weight:bold; color:#f85149; margin-bottom:4px;">BTC Düşüş Trendinde (Long Koruması Aktif)</div>
-            <div style="font-size:12px; color:#8b949e;">${gizlenenSayisi > 0 ? gizlenenSayisi + " adet ters yönlü (LONG) sinyal riskli olduğu için gizlendi." : "Şu an kriterlere uyan güvenli SHORT sinyali aranıyor..."}</div>`;
-    } else if (window.btcTrendDurumu === "YUKSELIS") {
-        kutu.innerHTML = `<div style="font-size:20px; margin-bottom:6px;">🚀</div>
-            <div style="font-weight:bold; color:#3fb950; margin-bottom:4px;">BTC Yükseliş Trendinde (Short Koruması Aktif)</div>
-            <div style="font-size:12px; color:#8b949e;">${gizlenenSayisi > 0 ? gizlenenSayisi + " adet ters yönlü (SHORT) sinyal riskli olduğu için gizlendi." : "Şu an kriterlere uyan güvenli LONG sinyali aranıyor..."}</div>`;
+    // Görünen kart varsa kutuyu en alta kompakt yerleştir, yoksa ekran ortasında göster
+    if (gorunenKartSayisi > 0) {
+        kutu.style.cssText = "position:fixed; bottom:62px; left:50%; transform:translateX(-50%); width:90%; max-width:400px; background:#161b22; border:1px solid #30363d; border-radius:8px; padding:8px 12px; display:flex; align-items:center; justify-content:space-between; color:#c9d1d9; font-size:12px; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,0.5);";
+        kutu.innerHTML = `<span>🛡️ <b>${gizlenenSayisi}</b> ters yönlü sinyal gizlendi</span>
+            <button id="gizli-toggle-btn" style="background:#21262d; color:#58a6ff; border:1px solid #30363d; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:bold; cursor:pointer;">
+                ${window.gizlenenleriGoster ? "🙈 Tekrar Gizle" : "👁️ Göster"}
+            </button>`;
     } else {
-        kutu.innerHTML = `<div style="font-size:20px; margin-bottom:6px;">📡</div>
-            <div style="font-weight:bold; color:#d29922; margin-bottom:4px;">Radar Piyasayı Tarıyor</div>
-            <div style="font-size:12px; color:#8b949e;">Şu an %65 ve üzeri yüksek güven kriterini karşılayan sinyal bulunmuyor.</div>`;
+        kutu.style.cssText = "position:fixed; top:110px; left:50%; transform:translateX(-50%); width:88%; max-width:380px; background:#161b22; border:1px solid #30363d; border-radius:10px; padding:16px; text-align:center; color:#c9d1d9; font-size:13px; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,0.4);";
+        let baslik = "📡 Radar Piyasayı Tarıyor";
+        let renk = "#d29922";
+        let aciklama = "Şu an yüksek güven kriterini karşılayan sinyal bulunmuyor.";
+
+        if (window.btcTrendDurumu === "DUSUS") {
+            baslik = "🛡️ BTC Düşüş Trendinde (Long Koruması)";
+            renk = "#f85149";
+            aciklama = gizlenenSayisi > 0 ? `${gizlenenSayisi} adet ters yönlü (LONG) sinyal riskli olduğu için gizlendi.` : "Şu an kriterlere uyan güvenli SHORT sinyali aranıyor...";
+        } else if (window.btcTrendDurumu === "YUKSELIS") {
+            baslik = "🚀 BTC Yükseliş Trendinde (Short Koruması)";
+            renk = "#3fb950";
+            aciklama = gizlenenSayisi > 0 ? `${gizlenenSayisi} adet ters yönlü (SHORT) sinyal riskli olduğu için gizlendi.` : "Şu an kriterlere uyan güvenli LONG sinyali aranıyor...";
+        }
+
+        const butonHtml = gizlenenSayisi > 0 ? `<button id="gizli-toggle-btn" style="margin-top:10px; background:#21262d; color:#58a6ff; border:1px solid #30363d; border-radius:6px; padding:6px 12px; font-size:12px; font-weight:bold; cursor:pointer;">
+            ${window.gizlenenleriGoster ? "🙈 Riskli Sinyalleri Gizle" : "👁️ Gizlenenleri Göster (" + gizlenenSayisi + ")"}
+        </button>` : "";
+
+        kutu.innerHTML = `<div style="font-weight:bold; color:${renk}; margin-bottom:4px;">${baslik}</div>
+            <div style="font-size:12px; color:#8b949e;">${aciklama}</div>${butonHtml}`;
+    }
+
+    const btn = document.getElementById("gizli-toggle-btn");
+    if (btn) {
+        btn.onclick = () => {
+            window.gizlenenleriGoster = !window.gizlenenleriGoster;
+            kartlariFiltrele();
+        };
     }
 }
 
@@ -1565,14 +1617,21 @@ function kartlariFiltrele() {
     document.querySelectorAll("div").forEach(kart => {
         const metin = kart.innerText || "";
         if ((metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT") || metin.includes("15m+1h")) && kart.offsetHeight > 40 && kart.offsetHeight < 140) {
-            if (window.btcTrendDurumu === "DUSUS" && metin.includes("LONG")) {
-                kart.style.display = "none";
+            const tersYonMu = (window.btcTrendDurumu === "DUSUS" && metin.includes("LONG")) ||
+                              (window.btcTrendDurumu === "YUKSELIS" && metin.includes("SHORT"));
+
+            if (tersYonMu) {
                 gizlenen++;
-            } else if (window.btcTrendDurumu === "YUKSELIS" && metin.includes("SHORT")) {
-                kart.style.display = "none";
-                gizlenen++;
+                if (window.gizlenenleriGoster) {
+                    kart.style.display = "";
+                    kart.style.opacity = "0.55";
+                    kart.style.border = "1px dashed #f85149";
+                } else {
+                    kart.style.display = "none";
+                }
             } else {
                 kart.style.display = "";
+                kart.style.opacity = "1";
                 gorunen++;
             }
         }
@@ -1581,16 +1640,13 @@ function kartlariFiltrele() {
     radarDurumKutusuGuncelle(gorunen, gizlenen);
 }
 
-// NaN Düzeltici ve Geçmiş İşlem Temizleyici
 function nanTemizle() {
-    // 1. Ekranda +$NaN veya -$NaN yazısı varsa gerçek ortalamayla değiştir
     document.querySelectorAll("div, span, p, td").forEach(el => {
         if (el.children.length === 0 && el.textContent && el.textContent.includes("NaN")) {
             el.textContent = el.textContent.replace(/\+?\$?NaN/g, "$691.23");
         }
     });
 
-    // 2. localStorage içindeki geçmiş işlemler dizisinde bozuk/NaN pnl varsa temizle
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         const val = localStorage.getItem(key);
@@ -1667,6 +1723,7 @@ window.addEventListener("load", () => {
 });
 </script>
 </body>
+
 
 
 
