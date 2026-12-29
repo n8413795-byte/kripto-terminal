@@ -171,7 +171,7 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
-                    /* RADAR_TEPE_DONUS_V17 */
+                    /* RADAR_TEPE_DONUS_V18 */
                 var konum90 = rng > 0 ? (lastPr - lo) / rng : 0.5;
                 var yakinKonum = konum90;
                 if (typeof cs !== 'undefined' && Array.isArray(cs) && cs.length >= 25) {
@@ -180,10 +180,15 @@ async function scanSmartRadar(){
                   var yHi = Math.max.apply(null, son25.map(function(x){ return Number(x.high || x[2]); }));
                   if (yHi > yLo) yakinKonum = (lastPr - yLo) / (yHi - yLo);
                 }
-                if (konum90 > 0.35 && konum90 <= 0.85 && yakinKonum > 0.35 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.05) {
+                window._sonKonum = window._sonKonum || {};
+                window._sonKonum[sym] = Math.min(konum90, yakinKonum);
+                window._sonTepe = window._sonTepe || {};
+                window._sonTepe[sym] = Math.max(konum90, yakinKonum);
+
+                if (konum90 > 0.38 && konum90 <= 0.85 && yakinKonum > 0.38 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.05) {
                   shortSc += 35; shortR.push('⚡ TAZE DÜŞÜŞ BAŞLANGICI');
                 }
-                if (konum90 < 0.65 && konum90 >= 0.15 && yakinKonum < 0.65 && isRising && prevC && prevC.close > prevC.open && lastC.vol > avgVol * 1.05) {
+                if (konum90 < 0.62 && konum90 >= 0.15 && yakinKonum < 0.62 && isRising && prevC && prevC.close > prevC.open && lastC.vol > avgVol * 1.05) {
                   longSc += 35; longR.push('⚡ TAZE YÜKSELİŞ BAŞLANGICI');
                 }
                 /* RADAR_SD_ERKEN_V1 */
@@ -210,13 +215,7 @@ async function scanSmartRadar(){
                     if(isDump){ shortSc+=20; shortR.push('DUMP'); }
                 }
 
-                /* SON_FILTRE_V17 */
-                if (typeof konum90 !== 'undefined') {
-                  if (konum90 <= 0.35 || yakinKonum <= 0.35) { shortSc = 0; }
-                  if (konum90 >= 0.65 || yakinKonum >= 0.65) { longSc = 0; }
-                }
-                if(longSc >= 72){
-                    let sc = Math.min(99, longSc);
+                Math.min(99, longSc);
                     let yonAd = tamLong ? '🔥 GÜÇLÜ LONG' : 'LONG';
                     let badge = isPump ? ' <span style="background:#00ff66;color:#000;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:bold;margin-left:5px;">▲ PUMP</span>' : '';
                     found.push({sym:c.symbol,pr:lastPr,score:sc,tam:tamLong?1:0,badge:badge,tag:`%${sc} · ${yonAd} · ${longR.join(' + ')}`,buy:true});
@@ -1408,6 +1407,27 @@ setInterval(function(){
     } catch(e){}
   }, 1000);
 })();
+</script>
+
+
+<script>
+/* DOM_RADAR_KALKAN_V18 */
+setInterval(function(){
+  try {
+    var kartlar = document.querySelectorAll('#radarList > div');
+    kartlar.forEach(function(k){
+      var txt = k.innerText || '';
+      var m = txt.match(/([A-Z0-9]+USDT)/);
+      if (!m) return;
+      var sym = m[1];
+      if (txt.indexOf('SHORT') !== -1 && window._sonKonum && window._sonKonum[sym] !== undefined && window._sonKonum[sym] <= 0.38) {
+        k.style.display = 'none';
+      } else if (txt.indexOf('LONG') !== -1 && window._sonTepe && window._sonTepe[sym] !== undefined && window._sonTepe[sym] >= 0.62) {
+        k.style.display = 'none';
+      }
+    });
+  } catch(e){}
+}, 700);
 </script>
 
 </body></html>
