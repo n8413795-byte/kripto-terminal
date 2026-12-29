@@ -171,27 +171,7 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
-                    /* RADAR_TEPE_DONUS_V18 */
-                var konum90 = rng > 0 ? (lastPr - lo) / rng : 0.5;
-                var yakinKonum = konum90;
-                if (typeof cs !== 'undefined' && Array.isArray(cs) && cs.length >= 25) {
-                  var son25 = cs.slice(-25);
-                  var yLo = Math.min.apply(null, son25.map(function(x){ return Number(x.low || x[3]); }));
-                  var yHi = Math.max.apply(null, son25.map(function(x){ return Number(x.high || x[2]); }));
-                  if (yHi > yLo) yakinKonum = (lastPr - yLo) / (yHi - yLo);
-                }
-                window._sonKonum = window._sonKonum || {};
-                window._sonKonum[sym] = Math.min(konum90, yakinKonum);
-                window._sonTepe = window._sonTepe || {};
-                window._sonTepe[sym] = Math.max(konum90, yakinKonum);
-
-                if (konum90 > 0.38 && konum90 <= 0.85 && yakinKonum > 0.38 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.05) {
-                  shortSc += 35; shortR.push('⚡ TAZE DÜŞÜŞ BAŞLANGICI');
-                }
-                if (konum90 < 0.62 && konum90 >= 0.15 && yakinKonum < 0.62 && isRising && prevC && prevC.close > prevC.open && lastC.vol > avgVol * 1.05) {
-                  longSc += 35; longR.push('⚡ TAZE YÜKSELİŞ BAŞLANGICI');
-                }
-                /* RADAR_SD_ERKEN_V1 */
+                    /* RADAR_SD_ERKEN_V1 */
                 if(atSupport && isRising){ longSc+=25; longR.push('🛡️ Destek Sekmesi'); }
                 if(atResistance && !isPump){ longSc-=20; longR.push('⚠️ Direnç Riski'); }
                 else if((hi - lastPr) / rng <= 0.28 && !isPump){ longSc-=15; longR.push('Direnç Yakın'); }
@@ -1410,24 +1390,65 @@ setInterval(function(){
 </script>
 
 
+
+
+
 <script>
-/* DOM_RADAR_KALKAN_V18 */
-setInterval(function(){
-  try {
-    var kartlar = document.querySelectorAll('#radarList > div');
-    kartlar.forEach(function(k){
-      var txt = k.innerText || '';
-      var m = txt.match(/([A-Z0-9]+USDT)/);
-      if (!m) return;
-      var sym = m[1];
-      if (txt.indexOf('SHORT') !== -1 && window._sonKonum && window._sonKonum[sym] !== undefined && window._sonKonum[sym] <= 0.38) {
-        k.style.display = 'none';
-      } else if (txt.indexOf('LONG') !== -1 && window._sonTepe && window._sonTepe[sym] !== undefined && window._sonTepe[sym] >= 0.62) {
-        k.style.display = 'none';
+/* DOM_RADAR_KALKAN_V19 */
+(function(){
+  var klineCache = {};
+  var kontrolEdiliyor = {};
+
+  async function seviyeKontrol(sym){
+    if (kontrolEdiliyor[sym]) return;
+    if (klineCache[sym] && (Date.now() - klineCache[sym].ts < 20000)) return;
+    kontrolEdiliyor[sym] = true;
+    try {
+      var res = await fetch('https://binance.com' + sym + '&interval=15m&limit=30');
+      var data = await res.json();
+      if (Array.isArray(data) && data.length >= 20) {
+        var lo = Infinity, hi = -Infinity;
+        for (var i = 0; i < data.length; i++) {
+          var h = parseFloat(data[i][2]);
+          var l = parseFloat(data[i][3]);
+          if (h > hi) hi = h;
+          if (l < lo) lo = l;
+        }
+        var sonFiyat = parseFloat(data[data.length - 1][4]);
+        var konum = (hi > lo) ? (sonFiyat - lo) / (hi - lo) : 0.5;
+        klineCache[sym] = { konum: konum, ts: Date.now() };
       }
-    });
-  } catch(e){}
-}, 700);
+    } catch(e){}
+    kontrolEdiliyor[sym] = false;
+  }
+
+  setInterval(function(){
+    try {
+      var kartlar = document.querySelectorAll('#radarList > div');
+      kartlar.forEach(function(k){
+        var txt = k.innerText || '';
+        var m = txt.match(/([A-Z0-9]+USDT)/);
+        if (!m) return;
+        var sym = m[1];
+        seviyeKontrol(sym);
+
+        if (klineCache[sym]) {
+          var konum = klineCache[sym].konum;
+          // Son 30 mumda en alt %35 dip bolgedeyse SHORT gizle (USELESSUSDT / CBRSUSDT korumasi)
+          if (txt.indexOf('SHORT') !== -1 && konum <= 0.35) {
+            k.style.display = 'none';
+          }
+          // Son 30 mumda en ust %35 tepe bolgedeyse LONG gizle
+          else if (txt.indexOf('LONG') !== -1 && konum >= 0.65) {
+            k.style.display = 'none';
+          } else {
+            k.style.display = '';
+          }
+        }
+      });
+    } catch(e){}
+  }, 1000);
+})();
 </script>
 
 </body></html>
