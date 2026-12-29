@@ -1017,7 +1017,116 @@ setInterval(btcIlkTetikleme, 15000);
 setInterval(kartlariFiltrele, 1000);
 window.addEventListener("DOMContentLoaded", btcIlkTetikleme);
 </script>
+
+<script>
+// ACIK_ISLEM_VE_YEDEK_BUTONLARI_V12
+function acikPozisyonlariBul() {
+    const pozMap = {};
+    for (let i = 0; i < localStorage.length; i++) {
+        const val = localStorage.getItem(localStorage.key(i));
+        if (!val || (!val.startsWith("[") && !val.startsWith("{"))) continue;
+        try {
+            const data = JSON.parse(val);
+            const listeler = Array.isArray(data) ? [data] : Object.values(data).filter(Array.isArray);
+            listeler.forEach(liste => {
+                liste.forEach(item => {
+                    if (item && typeof item === "object" && (item.symbol || item.coin || item.pair)) {
+                        const sym = (item.symbol || item.coin || item.pair).toUpperCase();
+                        const side = (item.side || item.type || item.yon || "").toUpperCase();
+                        if (item.exitPrice === undefined && item.closePrice === undefined && item.pnl === undefined) {
+                            pozMap[sym] = side.includes("SELL") || side.includes("SHORT") ? "SHORT" : "LONG";
+                        }
+                    }
+                });
+            });
+        } catch (e) {}
+    }
+    return pozMap;
+}
+
+function radarIslemRozetleriGuncelle() {
+    const pozMap = acikPozisyonlariBul();
+    document.querySelectorAll("div").forEach(kart => {
+        const metin = kart.innerText || "";
+        if ((metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("GÜVEN")) && kart.offsetHeight > 35 && kart.offsetHeight < 180) {
+            const m = metin.match(/([A-Z0-9]+USDT)/);
+            if (!m) return;
+            const coin = m[1];
+            let rozet = kart.querySelector(".acik-islem-rozet");
+            if (pozMap[coin]) {
+                if (!rozet) {
+                    rozet = document.createElement("div");
+                    rozet.className = "acik-islem-rozet";
+                    rozet.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#78350f; color:#fcd34d; border:1px solid #f59e0b;";
+                    kart.appendChild(rozet);
+                }
+                rozet.textContent = `📌 İŞLEMDE (${pozMap[coin]})`;
+            } else if (rozet) {
+                rozet.remove();
+            }
+        }
+    });
+}
+
+function yedekButonlariEkle() {
+    if (document.getElementById("ozel-yedek-bar")) return;
+    document.querySelectorAll("button").forEach(btn => {
+        if (btn.textContent && btn.textContent.includes("Bonus")) {
+            const bar = document.createElement("div");
+            bar.id = "ozel-yedek-bar";
+            bar.style.cssText = "display:flex; gap:6px; margin-top:6px;";
+
+            const indirBtn = document.createElement("button");
+            indirBtn.textContent = "💾 Yedek İndir";
+            indirBtn.style.cssText = "padding:4px 8px; background:#1f2937; color:#60a5fa; border:1px solid #374151; border-radius:5px; font-size:11px; font-weight:bold;";
+            indirBtn.onclick = () => {
+                const tumVeri = {};
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    tumVeri[k] = localStorage.getItem(k);
+                }
+                const blob = new Blob([JSON.stringify(tumVeri)], { type: "application/json" });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = "kripto_demo_yedek.json";
+                a.click();
+            };
+
+            const yukleBtn = document.createElement("button");
+            yukleBtn.textContent = "📂 Yedek Yükle";
+            yukleBtn.style.cssText = "padding:4px 8px; background:#1f2937; color:#34d399; border:1px solid #374151; border-radius:5px; font-size:11px; font-weight:bold;";
+            yukleBtn.onclick = () => {
+                const inp = document.createElement("input");
+                inp.type = "file";
+                inp.accept = ".json";
+                inp.onchange = e => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = ev => {
+                        try {
+                            const obj = JSON.parse(ev.target.result);
+                            for (let k in obj) localStorage.setItem(k, obj[k]);
+                            alert("✅ Yedek başarıyla yüklendi!");
+                            location.reload();
+                        } catch (err) { alert("❌ Geçersiz yedek dosyası!"); }
+                    };
+                    reader.readAsText(file);
+                };
+                inp.click();
+            };
+
+            bar.append(indirBtn, yukleBtn);
+            btn.parentNode.appendChild(bar);
+        }
+    });
+}
+
+setInterval(radarIslemRozetleriGuncelle, 1200);
+setInterval(yedekButonlariEkle, 1200);
+</script>
 </body>
+
 
 
 </html>
