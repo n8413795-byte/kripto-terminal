@@ -738,8 +738,9 @@ setInterval(function(){
 }, 1500);
 </script>
 
+
 <script>
-// BTC_YON_FILTRESI_AKTIF_V10
+// BTC_YON_FILTRESI_AKTIF_V11
 window.btcTrendDurumu = "BEKLENIYOR";
 window.btcSonMetin = "⏳ BTC Taranıyor...";
 window.btcSonRenk = "#444";
@@ -747,6 +748,7 @@ window.btcSeciliZaman = localStorage.getItem("btc_filtre_tf") || "15m";
 window.gizlenenleriGoster = false;
 window.sesliUyariAktif = localStorage.getItem("radar_ses_aktif") !== "false";
 window.bildirilenSinyaller = new Set();
+window.coinAnalizCache = {};
 
 function bipSesiCal() {
     if (!window.sesliUyariAktif) return;
@@ -816,8 +818,57 @@ function rozetKonumlandir() {
     if (r) { r.textContent = window.btcSonMetin; r.style.background = window.btcSonRenk; }
 }
 
+const orijinalFetch = window.fetch;
+// Sitenin kendi çektiği tüm coin mum verilerinden PUMP/DUMP ve Destek/Direnç Tepkisi hesapla
+window.fetch = async function(...args) {
+    const response = await orijinalFetch.apply(this, args);
+    try {
+        const urlStr = args[0] ? args[0].toString() : "";
+        if (urlStr.includes("klines") && urlStr.includes("symbol=")) {
+            const symMatch = urlStr.match(/symbol=([A-Z0-9]+)/);
+            const coin = symMatch ? symMatch[1] : null;
+            const klon = response.clone();
+            klon.json().then(json => {
+                if (!Array.isArray(json) || json.length < 20) return;
+                if (coin === "BTCUSDT") btcMumAnalizEt(json);
+                if (coin) coinDestekDirencPumpAnaliz(coin, json);
+            }).catch(() => {});
+        }
+    } catch (e) {}
+    return response;
+};
+
+function coinDestekDirencPumpAnaliz(coin, json) {
+    const son = json[json.length - 1];
+    const onceki = json[json.length - 2];
+    const acilis = parseFloat(son[1]), yuksek = parseFloat(son[2]), dusuk = parseFloat(son[3]), kapanis = parseFloat(son[4]);
+    const hacim = parseFloat(son[5]);
+    const ortHacim = json.slice(-15, -1).reduce((a, b) => a + parseFloat(b[5]), 0) / 14;
+    const degisimYuzde = ((kapanis - acilis) / acilis) * 100;
+
+    // Son 20 mumun en düşük (Destek) ve en yüksek (Direnç) seviyeleri
+    const son20Dusuk = Math.min(...json.slice(-20, -1).map(m => parseFloat(m[3])));
+    const son20Yuksek = Math.max(...json.slice(-20, -1).map(m => parseFloat(m[2])));
+
+    // Pump / Dump tespiti (Hacim ortalamanın 1.8 katı veya mum %1.5+ hareketli)
+    let pumpDump = "";
+    if ((hacim > ortHacim * 1.8 && degisimYuzde > 0.8) || degisimYuzde >= 1.5) pumpDump = "PUMP";
+    else if ((hacim > ortHacim * 1.8 && degisimYuzde < -0.8) || degisimYuzde <= -1.5) pumpDump = "DUMP";
+
+    // Destekten yeni tepki (Fitil atıp yukarı dönen mum) veya Dirençten yeni red
+    const destekMesafe = ((dusuk - son20Dusuk) / son20Dusuk) * 100;
+    const direncMesafe = ((son20Yuksek - yuksek) / son20Yuksek) * 100;
+    let erkenSinyal = "";
+    if (destekMesafe <= 0.45 && kapanis > acilis && kapanis > parseFloat(onceki[4])) {
+        erkenSinyal = "DESTEK_TEPKI"; // Destekten yeni döndü -> Erken Long
+    } else if (direncMesafe <= 0.45 && kapanis < acilis && kapanis < parseFloat(onceki[4])) {
+        erkenSinyal = "DIRENC_RED"; // Dirençten yeni döndü -> Erken Short
+    }
+
+    window.coinAnalizCache[coin] = { pumpDump, erkenSinyal };
+}
+
 function btcMumAnalizEt(json) {
-    if (!Array.isArray(json) || json.length < 20 || !Array.isArray(json[0])) return;
     const kapanislar = json.map(m => parseFloat(m[4]));
     const sonFiyat = kapanislar[kapanislar.length - 1];
     if (sonFiyat < 10000 || sonFiyat > 500000) return;
@@ -841,7 +892,6 @@ function btcMumAnalizEt(json) {
     kartlariFiltrele();
 }
 
-const orijinalFetch = window.fetch;
 async function btcIlkTetikleme() {
     const yol = ["https://fapi.binance", ".com/fapi/v1/klines", "?symbol=BTCUSDT&interval=", window.btcSeciliZaman, "&limit=25"].join("");
     try {
@@ -876,7 +926,7 @@ function kartlariFiltrele() {
 
     document.querySelectorAll("div").forEach(kart => {
         const metin = kart.innerText || "";
-        const sinyalKartiMi = (metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("Destek Tepkisi") || metin.includes("Direnç Reddi") || metin.includes("GÜVEN")) && kart.offsetHeight > 35 && kart.offsetHeight < 150;
+        const sinyalKartiMi = (metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("Destek Tepkisi") || metin.includes("Direnç Reddi") || metin.includes("GÜVEN")) && kart.offsetHeight > 35 && kart.offsetHeight < 170;
         if (!sinyalKartiMi) return;
 
         const coinEslesme = metin.match(/([A-Z0-9]+USDT)/);
@@ -884,23 +934,38 @@ function kartlariFiltrele() {
         if (!coinAdi) return;
 
         const yon = (metin.includes("LONG") || metin.includes("(AL)")) ? "AL" : "SAT";
+        const analiz = window.coinAnalizCache[coinAdi] || {};
 
-        // Erken Long / Erken Short & Destek-Direnç Etiketi Ekle
+        // 1. PUMP / DUMP Rozeti Ekle
+        if (!kart.querySelector(".pump-dump-rozet") && (analiz.pumpDump || metin.includes("RSI 20") || metin.includes("RSI 21") || metin.includes("RSI 7") || metin.includes("RSI 8"))) {
+            const pd = document.createElement("span");
+            pd.className = "pump-dump-rozet";
+            const tip = analiz.pumpDump || (yon === "AL" ? "PUMP" : "DUMP");
+            if (tip === "PUMP") {
+                pd.textContent = "🚀 PUMP";
+                pd.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#065f46; color:#6ee7b7;";
+            } else {
+                pd.textContent = "🔻 DUMP";
+                pd.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#991b1b; color:#fca5a5;";
+            }
+            kart.appendChild(pd);
+        }
+
+        // 2. Destekten Yeni Tepki / Dirençten Yeni Red (Erken Long / Erken Short) Rozeti
         if (!kart.querySelector(".erken-sinyal-rozet")) {
             const etiket = document.createElement("span");
             etiket.className = "erken-sinyal-rozet";
-            const erkenMi = metin.includes("RSI 2") || metin.includes("RSI 30") || metin.includes("RSI 7") || metin.includes("RSI 8");
-            if (yon === "AL") {
-                etiket.textContent = erkenMi ? "⚡ ERKEN LONG · Destek Bölgesi" : "🛡️ Destek Onaylı LONG";
-                etiket.style.cssText = "display:inline-block; margin-top:4px; margin-right:6px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#064e3b; color:#34d399; border:1px solid #059669;";
+            if (analiz.erkenSinyal === "DESTEK_TEPKI" || (yon === "AL" && metin.includes("Destek Tepkisi"))) {
+                etiket.textContent = analiz.erkenSinyal === "DESTEK_TEPKI" ? "🔥 DESTEKTEN YENİ TEPKİ (Erken Long)" : "⚡ ERKEN LONG · Destek";
+                etiket.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#064e3b; color:#34d399; border:1px solid #10b981;";
             } else {
-                etiket.textContent = erkenMi ? "⚡ ERKEN SHORT · Direnç Bölgesi" : "🛡️ Direnç Onaylı SHORT";
-                etiket.style.cssText = "display:inline-block; margin-top:4px; margin-right:6px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#7f1d1d; color:#fca5a5; border:1px solid #dc2626;";
+                etiket.textContent = analiz.erkenSinyal === "DIRENC_RED" ? "🔥 DİRENÇTEN YENİ RED (Erken Short)" : "⚡ ERKEN SHORT · Direnç";
+                etiket.style.cssText = "display:inline-block; margin-top:4px; margin-right:5px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px; background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444;";
             }
             kart.appendChild(etiket);
         }
 
-        // Hızlı İşlem Butonu Ekle
+        // 3. Hızlı İşlem Butonu
         if (!kart.querySelector(".hizli-islem-btn")) {
             const btn = document.createElement("button");
             btn.className = "hizli-islem-btn";
@@ -929,7 +994,6 @@ function kartlariFiltrele() {
         }
     });
 
-    // Alt durum çubuğu (Kartların üstünü asla kapatmaz)
     const radarAcikMi = document.body.innerText.includes("Çoklu Onay Radarı");
     let kutu = document.getElementById("radar-durum-kutusu");
     if (!radarAcikMi || (gorunen > 0 && gizlenen === 0)) {
@@ -941,10 +1005,8 @@ function kartlariFiltrele() {
         kutu.id = "radar-durum-kutusu";
         document.body.appendChild(kutu);
     }
-        document.body.appendChild(kutu);
-    }
     kutu.style.cssText = "position:fixed; bottom:62px; left:50%; transform:translateX(-50%); width:92%; max-width:410px; background:#161b22; border:1px solid #30363d; border-radius:8px; padding:8px 12px; display:flex; align-items:center; justify-content:space-between; color:#c9d1d9; font-size:12px; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,0.6);";
-    kutu.innerHTML = `<span>🛡️ <b>${gizlenen}</b> ters yönlü sinyal gizlendi (${gorunen} uygun)</span> <button id="gizli-toggle-btn" style="background:#21262d; color:#58a6ff; border:1px solid #30363d; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:bold;"> ${window.gizlenenleriGoster ? "🙈 Gizle" : "👁️ Göster (" + gizlenen + ")"} </button>`;
+    kutu.innerHTML = `<span>🛡️ <b>${gizlenen}</b> ters yönlü gizlendi (${gorunen} uygun)</span> <button id="gizli-toggle-btn" style="background:#21262d; color:#58a6ff; border:1px solid #30363d; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:bold;"> ${window.gizlenenleriGoster ? "🙈 Gizle" : "👁️ Göster (" + gizlenen + ")"} </button>`;
     document.getElementById("gizli-toggle-btn").onclick = () => {
         window.gizlenenleriGoster = !window.gizlenenleriGoster;
         kartlariFiltrele();
@@ -956,5 +1018,6 @@ setInterval(kartlariFiltrele, 1000);
 window.addEventListener("DOMContentLoaded", btcIlkTetikleme);
 </script>
 </body>
+
 
 </html>
