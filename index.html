@@ -1284,25 +1284,44 @@ setInterval(function(){
 
 
 
+
+
+
 <script>
-/* GERCEK_CLOSE_V6 */
+/* GERCEK_CLOSE_V7 */
 (function(){
   var kilitli = {};
   setInterval(function(){
     try {
       var veri = JSON.parse(localStorage.getItem('kripto_pro_v2') || 'null');
       if (!veri || !Array.isArray(veri.positions)) return;
+      var degisti = false;
 
       for (var i = veri.positions.length - 1; i >= 0; i--) {
         var p = veri.positions[i];
         if (!p || kilitli[p.id]) continue;
+
+        var lev = Number(p.leverage || 10);
+        var ent = Number(p.entry || 0);
+        var sl = Number(p.sl || 0);
+        var mes = 0.60 / lev;
+
+        // BUY isleminde SL girisin ustundeyse (hataliysa) veya bossa kesinlikle ASAGI (ent * (1 - mes)) cek
+        if (ent > 0) {
+          if (p.side === 'BUY' && !p.trailingActive && (sl <= 0 || sl >= ent)) {
+            p.sl = Number((ent * (1 + (0 - mes))).toFixed(6));
+            degisti = true;
+          } else if (p.side === 'SELL' && !p.trailingActive && (sl <= 0 || sl <= ent)) {
+            p.sl = Number((ent * (1 + mes)).toFixed(6));
+            degisti = true;
+          }
+        }
 
         var kartlar = document.querySelectorAll('.pos-card, [id*="pos"], #positionsList > div');
         var kart = kartlar[i];
         if (!kart) continue;
 
         var metin = kart.innerText || '';
-        // Kart uzerindeki gercek ROI yuzdesini oku (orn: -113.93% ROI)
         var roiEslesme = metin.match(/([+-]?\d+(?:\.\d+)?)%\s*ROI/i);
         var pnlEslesme = metin.match(/([+-]?\d+(?:\.\d+)?)\s*\$/);
 
@@ -1311,16 +1330,6 @@ setInterval(function(){
           var pnl = pnlEslesme ? parseFloat(pnlEslesme[1]) : 0;
           var marjin = Number(p.margin || 800);
 
-          // Eger ROI -60% veya altina dustuyse ANINDA sistemin kendi closePosition fonksiyonuyla kapat
-          if (!p.sl || Number(p.sl) <= 0 || (p.side === 'BUY' && !p.trailingActive && Number(p.sl) > Number(p.entry))) {
-            var lev = Number(p.leverage || 10);
-            var ent = Number(p.entry || 0);
-            if (ent > 0) {
-              var mes = 0.60 / lev;
-              p.sl = p.side === 'BUY' ? Number((ent * (1 + (0 - mes))).toFixed(6)) : Number((ent * (1 + mes)).toFixed(6));
-              localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
-            }
-          }
           if (roi <= -60) {
             kilitli[p.id] = true;
             var sinirliZarar = pnl < -marjin * 0.60 ? Number((-marjin * 0.60).toFixed(2)) : pnl;
@@ -1329,6 +1338,12 @@ setInterval(function(){
             }
           }
         }
+      }
+
+      if (degisti) {
+        localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
+        if (typeof demoData !== 'undefined') demoData.positions = veri.positions;
+        if (typeof renderPositions === 'function') renderPositions();
       }
     } catch(e){}
   }, 1000);
