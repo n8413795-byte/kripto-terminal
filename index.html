@@ -1287,8 +1287,11 @@ setInterval(function(){
 
 
 
+
+
+
 <script>
-/* GERCEK_CLOSE_V7 */
+/* GERCEK_CLOSE_V8 */
 (function(){
   var kilitli = {};
   setInterval(function(){
@@ -1306,13 +1309,15 @@ setInterval(function(){
         var sl = Number(p.sl || 0);
         var mes = 0.60 / lev;
 
-        // BUY isleminde SL girisin ustundeyse (hataliysa) veya bossa kesinlikle ASAGI (ent * (1 - mes)) cek
+        // 1. SL bossa veya BUY'da hataliysa dogru yone (asagi) yaz
         if (ent > 0) {
-          if (p.side === 'BUY' && !p.trailingActive && (sl <= 0 || sl >= ent)) {
+          if (p.side === 'BUY' && !p.trailingActive && !p.beActive && (sl <= 0 || sl >= ent)) {
             p.sl = Number((ent * (1 + (0 - mes))).toFixed(6));
+            sl = p.sl;
             degisti = true;
-          } else if (p.side === 'SELL' && !p.trailingActive && (sl <= 0 || sl <= ent)) {
+          } else if (p.side === 'SELL' && !p.trailingActive && !p.beActive && (sl <= 0 || sl <= ent)) {
             p.sl = Number((ent * (1 + mes)).toFixed(6));
+            sl = p.sl;
             degisti = true;
           }
         }
@@ -1330,11 +1335,15 @@ setInterval(function(){
           var pnl = pnlEslesme ? parseFloat(pnlEslesme[1]) : 0;
           var marjin = Number(p.margin || 800);
 
-          if (roi <= -60) {
+          // 2. Eger ROI -60%'a ulastiysa VEYA Basabas/Iz Suren aktifken ROI negatife (-1% altina) dustuyse ANINDA KAPAT
+          var basabasKirildi = (sl > 0 && ((p.side === 'BUY' && sl >= ent) || (p.side === 'SELL' && sl <= ent)) && roi <= -1.0);
+
+          if (roi <= -60 || basabasKirildi) {
             kilitli[p.id] = true;
-            var sinirliZarar = pnl < -marjin * 0.60 ? Number((-marjin * 0.60).toFixed(2)) : pnl;
+            var kapanisPnl = basabasKirildi ? 0 : (pnl < -marjin * 0.60 ? Number((-marjin * 0.60).toFixed(2)) : pnl);
+            var sebep = basabasKirildi ? 'Başabaş / İz Süren Stop' : 'SL Stop (-%60)';
             if (typeof closePosition === 'function') {
-              closePosition(p.id, sinirliZarar, 'SL Stop (-%60)');
+              closePosition(p.id, kapanisPnl, sebep);
             }
           }
         }
