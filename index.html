@@ -171,21 +171,21 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
-                    /* RADAR_TEPE_DONUS_V13 */
-                // 1. Hem 90 mumluk hem son 30 mumluk (grafikteki DESTEK 1x / DIRENC 1x) yakinlik kontrolu
+                    /* RADAR_TEPE_DONUS_V14 */
                 var konum90 = rng > 0 ? (lastPr - lo) / rng : 0.5;
                 var yakinKonum = konum90;
-                if (typeof c30 !== 'undefined' && c30.length >= 20) {
-                  var yLo = Math.min.apply(null, c30.map(function(x){ return x.low; }));
-                  var yHi = Math.max.apply(null, c30.map(function(x){ return x.high; }));
+                if (typeof cs !== 'undefined' && Array.isArray(cs) && cs.length >= 25) {
+                  var son25 = cs.slice(-25);
+                  var yLo = Math.min.apply(null, son25.map(function(x){ return Number(x.low || x[3]); }));
+                  var yHi = Math.max.apply(null, son25.map(function(x){ return Number(x.high || x[2]); }));
                   if (yHi > yLo) yakinKonum = (lastPr - yLo) / (yHi - yLo);
                 }
 
-                // Dirence cok yakinsa LONG yasak, destege cok yakinsa SHORT yasak (TSLAUSDT / BANANAUSDT korumasi)
-                if ((konum90 >= 0.82 || yakinKonum >= 0.82) && !isPump) { longSc = 0; longR.push('⛔ Dirençte LONG Yasak'); }
-                if ((konum90 <= 0.18 || yakinKonum <= 0.18) && !isDump) { shortSc = 0; shortR.push('⛔ Destekte SHORT Yasak'); }
+                // Hem 90 mumluk hem son 25 mumluk (DESTEK 1x / DIRENC 1x) yakinlik yasagi
+                if ((konum90 >= 0.80 || yakinKonum >= 0.80) && !isPump) { longSc = 0; longR.push('⛔ Dirençte LONG Yasak'); }
+                if ((konum90 <= 0.20 || yakinKonum <= 0.20) && !isDump) { shortSc = 0; shortR.push('⛔ Destekte SHORT Yasak'); }
 
-                // 2. Tepe / Dip Erken Donus Yakalayici (Hareketin basinda yakalar)
+                // Tepe / Dip Erken Donus Yakalayici
                 if (konum90 >= 0.62 && konum90 <= 0.85 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.05) {
                   shortSc += 35; shortR.push('🎯 TEPE DÖNÜŞ SHORT');
                 }
