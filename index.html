@@ -1726,47 +1726,59 @@ function kartlariFiltrele() {
 }
 
 function nanTemizle() {
-    document.querySelectorAll("div, span, p, td").forEach(el => {
-        if (el.children.length === 0 && el.textContent && el.textContent.includes("NaN")) {
-            el.textContent = el.textContent.replace(/\+?\$?NaN/g, "$691.23");
-        }
-    });
-}
-
-function bakiyeGuncelle(yeniTutar) {
-    let degisti = false;
+    let hafizaDegisti = false;
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         const val = localStorage.getItem(key);
         if (!val) continue;
-        if (!isNaN(parseFloat(val)) && isFinite(val)) {
-            if (parseFloat(val) > 5000000 || yeniTutar !== null) {
-                localStorage.setItem(key, (yeniTutar !== null ? yeniTutar : 150000).toString());
-                degisti = true;
-            }
-        } else if (val.startsWith("{")) {
+        if (val.includes("NaN") || val.startsWith("[") || val.startsWith("{")) {
             try {
-                let obj = JSON.parse(val);
-                let objeDegisti = false;
-                for (let k in obj) {
-                    if (typeof obj[k] === "number" && (obj[k] > 5000000 || (yeniTutar !== null && (k.toLowerCase().includes("bak") || k.toLowerCase().includes("bal") || k.toLowerCase().includes("cash") || k.toLowerCase().includes("usdt"))))) {
-                        obj[k] = yeniTutar !== null ? yeniTutar : 150000;
-                        objeDegisti = true;
+                let data = JSON.parse(val);
+                if (Array.isArray(data)) {
+                    const temiz = data.filter(item => {
+                        if (!item || typeof item !== "object") return true;
+                        const pnlVal = item.pnl ?? item.profit ?? item.kar ?? item.realizedPnl;
+                        if (pnlVal !== undefined && (isNaN(Number(pnlVal)) || pnlVal === null)) {
+                            hafizaDegisti = true;
+                            return false;
+                        }
+                        return true;
+                    });
+                    if (temiz.length !== data.length) {
+                        localStorage.setItem(key, JSON.stringify(temiz));
                     }
+                } else if (data && typeof data === "object") {
+                    for (let k in data) {
+                        if (Array.isArray(data[k])) {
+                            const oncekiUzunluk = data[k].length;
+                            data[k] = data[k].filter(item => {
+                                if (!item || typeof item !== "object") return true;
+                                const pnlVal = item.pnl ?? item.profit ?? item.kar ?? item.realizedPnl;
+                                return pnlVal === undefined || (!isNaN(Number(pnlVal)) && pnlVal !== null);
+                            });
+                            if (data[k].length !== oncekiUzunluk) hafizaDegisti = true;
+                        }
+                    }
+                    if (hafizaDegisti) localStorage.setItem(key, JSON.stringify(data));
                 }
-                if (objeDegisti) {
-                    localStorage.setItem(key, JSON.stringify(obj));
-                    degisti = true;
-                }
-            } catch(e) {}
+            } catch (e) {}
         }
     }
-    if (degisti) location.reload();
+    if (hafizaDegisti) {
+        location.reload();
+        return;
+    }
+    document.querySelectorAll("div, span, p, td").forEach(el => {
+        if (el.children.length === 0 && el.textContent && el.textContent.includes("NaN")) {
+            el.textContent = el.textContent.replace(/[\+\-]?\$?NaN/g, "$0.00");
+        }
+    });
 }
-
-setInterval(btcIlkTetikleme, 15000);
-setInterval(kartlariFiltrele, 1000);
-setInterval(nanTemizle, 1000);
+const nanGozlemci = new MutationObserver(() => nanTemizle());
+window.addEventListener("DOMContentLoaded", () => {
+    nanTemizle();
+    nanGozlemci.observe(document.body, { childList: true, subtree: true, characterData: true });
+});
 setInterval(() => {
     if (document.getElementById("ozel-bakiye-btn")) return;
     document.querySelectorAll("button").forEach(btn => {
