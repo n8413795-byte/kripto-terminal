@@ -1290,8 +1290,11 @@ setInterval(function(){
 
 
 
+
+
+
 <script>
-/* GERCEK_CLOSE_V8 */
+/* GERCEK_CLOSE_V9 */
 (function(){
   var kilitli = {};
   setInterval(function(){
@@ -1300,43 +1303,53 @@ setInterval(function(){
       if (!veri || !Array.isArray(veri.positions)) return;
       var degisti = false;
 
-      for (var i = veri.positions.length - 1; i >= 0; i--) {
-        var p = veri.positions[i];
-        if (!p || kilitli[p.id]) continue;
-
+      // 1. SL bossa veya BUY'da hataliysa dogru yone (asagi) yaz
+      veri.positions.forEach(function(p){
         var lev = Number(p.leverage || 10);
         var ent = Number(p.entry || 0);
         var sl = Number(p.sl || 0);
         var mes = 0.60 / lev;
-
-        // 1. SL bossa veya BUY'da hataliysa dogru yone (asagi) yaz
         if (ent > 0) {
           if (p.side === 'BUY' && !p.trailingActive && !p.beActive && (sl <= 0 || sl >= ent)) {
             p.sl = Number((ent * (1 + (0 - mes))).toFixed(6));
-            sl = p.sl;
             degisti = true;
           } else if (p.side === 'SELL' && !p.trailingActive && !p.beActive && (sl <= 0 || sl <= ent)) {
             p.sl = Number((ent * (1 + mes)).toFixed(6));
-            sl = p.sl;
             degisti = true;
           }
         }
+      });
 
-        var kartlar = document.querySelectorAll('.pos-card, [id*="pos"], #positionsList > div');
-        var kart = kartlar[i];
-        if (!kart) continue;
+      if (degisti) {
+        localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
+        if (typeof demoData !== 'undefined') demoData.positions = veri.positions;
+        if (typeof renderPositions === 'function') renderPositions();
+      }
+
+      // 2. Sayfadaki her 'Kapat' butonunun ait oldugu karti bul ve ROI/SL kontrolu yap
+      var butonlar = document.querySelectorAll('button');
+      butonlar.forEach(function(btn){
+        if ((btn.innerText || '').trim() !== 'Kapat') return;
+        var kart = btn.parentElement ? btn.parentElement.parentElement : null;
+        if (!kart) return;
 
         var metin = kart.innerText || '';
         var roiEslesme = metin.match(/([+-]?\d+(?:\.\d+)?)%\s*ROI/i);
         var pnlEslesme = metin.match(/([+-]?\d+(?:\.\d+)?)\s*\$/);
+        var sembolEslesme = metin.match(/([A-Z0-9]+USDT)/);
 
-        if (roiEslesme) {
+        if (roiEslesme && sembolEslesme) {
+          var sembol = sembolEslesme[1];
           var roi = parseFloat(roiEslesme[1]);
           var pnl = pnlEslesme ? parseFloat(pnlEslesme[1]) : 0;
-          var marjin = Number(p.margin || 800);
+          var p = veri.positions.find(function(x){ return x.symbol === sembol; });
+          if (!p || kilitli[p.id]) return;
 
-          // 2. Eger ROI -60%'a ulastiysa VEYA Basabas/Iz Suren aktifken ROI negatife (-1% altina) dustuyse ANINDA KAPAT
-          var basabasKirildi = (sl > 0 && ((p.side === 'BUY' && sl >= ent) || (p.side === 'SELL' && sl <= ent)) && roi <= -1.0);
+          var ent = Number(p.entry || 0);
+          var sl = Number(p.sl || 0);
+          var marjin = Number(p.margin || 800);
+          var basabasVar = metin.indexOf('Başabaş') !== -1 || metin.indexOf('İz Süren') !== -1;
+          var basabasKirildi = (basabasVar || (sl > 0 && ((p.side === 'BUY' && sl >= ent) || (p.side === 'SELL' && sl <= ent)))) && roi <= -1.0;
 
           if (roi <= -60 || basabasKirildi) {
             kilitli[p.id] = true;
@@ -1344,16 +1357,12 @@ setInterval(function(){
             var sebep = basabasKirildi ? 'Başabaş / İz Süren Stop' : 'SL Stop (-%60)';
             if (typeof closePosition === 'function') {
               closePosition(p.id, kapanisPnl, sebep);
+            } else {
+              btn.click();
             }
           }
         }
-      }
-
-      if (degisti) {
-        localStorage.setItem('kripto_pro_v2', JSON.stringify(veri));
-        if (typeof demoData !== 'undefined') demoData.positions = veri.positions;
-        if (typeof renderPositions === 'function') renderPositions();
-      }
+      });
     } catch(e){}
   }, 1000);
 })();
