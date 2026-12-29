@@ -1703,7 +1703,72 @@ setInterval(() => {
     setInterval(kartlariSadelestir, 600);
 })();
 </script>
+
+<script>
+// KUCUK_MARJIN_V24
+(function() {
+    function kucukMarjinAyarla(tip, deger) {
+        let bosBakiye = 60000;
+        const bMatch = document.body.innerText.match(/Boş Bakiye:\s*\$([0-9,\.]+)/);
+        if (bMatch) bosBakiye = parseFloat(bMatch[1].replace(/,/g, "")) || 60000;
+
+        let kaldirac = 10;
+        document.querySelectorAll("select").forEach(sel => {
+            if (sel.innerText && sel.innerText.includes("10x")) kaldirac = parseFloat(sel.value) || 10;
+        });
+
+        const hedefMarjin = tip === "USD" ? deger : (bosBakiye * (deger / 100));
+        const emirBuyuklugu = (hedefMarjin * kaldirac).toFixed(2);
+
+        document.querySelectorAll("input").forEach(inp => {
+            const ustMetin = inp.parentElement?.parentElement?.innerText || "";
+            if (ustMetin.includes("Emir Büyüklüğü")) {
+                inp.value = emirBuyuklugu;
+                inp.dispatchEvent(new Event("input", { bubbles: true }));
+                inp.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        });
+    }
+
+    function butonlariEkle() {
+        if (document.getElementById("kucuk-marjin-bar")) return;
+
+        let hedefSatir = null;
+        document.querySelectorAll("button").forEach(b => {
+            if (b.textContent && b.textContent.trim() === "25%") hedefSatir = b.parentElement;
+        });
+        if (!hedefSatir || !hedefSatir.parentNode) return;
+
+        const bar = document.createElement("div");
+        bar.id = "kucuk-marjin-bar";
+        bar.style.cssText = "display:flex; gap:4px; margin-top:6px; flex-wrap:wrap;";
+
+        const secenekler = [
+            { etiket: "$250", tip: "USD", deger: 250 },
+            { etiket: "$500", tip: "USD", deger: 500 },
+            { etiket: "$750", tip: "USD", deger: 750 },
+            { etiket: "$1.500", tip: "USD", deger: 1500 },
+            { etiket: "$2.500", tip: "USD", deger: 2500 },
+            { etiket: "%1", tip: "YUZDE", deger: 1 }
+        ];
+
+        secenekler.forEach(s => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = s.etiket;
+            btn.style.cssText = "flex:1; min-width:46px; padding:5px 4px; background:#1f2937; color:#fbbf24; border:1px solid #374151; border-radius:5px; font-size:11px; font-weight:bold; cursor:pointer;";
+            btn.onclick = () => kucukMarjinAyarla(s.tip, s.deger);
+            bar.appendChild(btn);
+        });
+
+        hedefSatir.parentNode.insertBefore(bar, hedefSatir.nextSibling);
+    }
+
+    setInterval(butonlariEkle, 1000);
+})();
+</script>
 </body>
+
 
 
 
