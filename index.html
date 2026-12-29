@@ -1236,6 +1236,43 @@ function hesaplaVeYaz(tip, roiYuzde) {
 // Arka planda açık pozisyonları İz Süren Stop (%60 - %200) ile koru
 setInterval(() => {
     kaldirac10xYap();
+
+    // Açık pozisyon kartlarının yanına Başabaş / İz Süren Stop rozeti bas
+    document.querySelectorAll("div").forEach(kart => {
+        const metin = kart.innerText || "";
+        if (metin.includes("Büyüklük:") && metin.includes("Marjin:") && metin.includes("ROI") && kart.offsetHeight > 60 && kart.offsetHeight < 180) {
+            const roiMatch = metin.match(/([\+\-]?[0-9]+\.[0-9]+)%\s*ROI/);
+            const roiVal = roiMatch ? parseFloat(roiMatch[1]) : 0;
+            const baslikSatir = kart.querySelector("div");
+            if (!baslikSatir) return;
+
+            let rozet = kart.querySelector(".poz-koruma-rozet");
+            if (!rozet) {
+                rozet = document.createElement("span");
+                rozet.className = "poz-koruma-rozet";
+                rozet.style.cssText = "margin-left:6px; padding:2px 6px; font-size:10px; font-weight:bold; border-radius:4px;";
+                baslikSatir.appendChild(rozet);
+            }
+
+            if (roiVal >= 30) {
+                rozet.textContent = "📈 İz Süren Aktif";
+                rozet.style.background = "#064e3b";
+                rozet.style.color = "#34d399";
+                rozet.style.border = "1px solid #10b981";
+            } else if (roiVal >= 20) {
+                rozet.textContent = "🛡️ Başabaş Aktif";
+                rozet.style.background = "#1e3a8a";
+                rozet.style.color = "#93c5fd";
+                rozet.style.border = "1px solid #3b82f6";
+            } else {
+                rozet.textContent = "⏳ Koruma Bekliyor (+%20)";
+                rozet.style.background = "#1f2937";
+                rozet.style.color = "#9ca3af";
+                rozet.style.border = "1px solid #374151";
+            }
+        }
+    });
+
     hizliTpSlPaneliEkle();
     try {
         if (typeof demoData !== "undefined" && Array.isArray(demoData.positions)) {
