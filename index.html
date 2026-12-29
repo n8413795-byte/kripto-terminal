@@ -171,7 +171,20 @@ async function scanSmartRadar(){
                     if(adxVal >= 25){ longSc+=15; longR.push('ADX:'+adxVal.toFixed(0)); }
                     if(ut.length>0 && ut[ut.length-1].time>=prev2C.time && ut[ut.length-1].text==='AL+'){ longSc+=30; longR.push('UT Bot+'); }
                     if(lastRsi<=48 && isRising){ longSc+=15; longR.push('RSI '+lastRsi.toFixed(0)); }
-                    /* RADAR_SD_ERKEN_V1 */
+                    /* RADAR_TEPE_DONUS_V11 */
+                // 1. Kesin Destek / Direnc Yasagi (Destege %10 mesafedeyken SHORT, dirence %10 mesafedeyken LONG yasak)
+                var konumOrani = rng > 0 ? (lastPr - lo) / rng : 0.5;
+                if (konumOrani >= 0.88 && !isPump) { longSc = 0; longR.push('⛔ Tepede LONG Yasak'); }
+                if (konumOrani <= 0.12 && !isDump) { shortSc = 0; shortR.push('⛔ Dipte SHORT Yasak'); }
+
+                // 2. Tam Isaretlediginiz Tepe/Dip Erken Donus Yakalayici (4h beklemeden donuste yakalar)
+                var prevC = kl[kl.length - 2];
+                var tepeDonusShort = konumOrani >= 0.65 && konumOrani <= 0.90 && isFalling && prevC && prevC.close < prevC.open && lastC.vol > avgVol * 1.1;
+                var dipDonusLong = konumOrani <= 0.35 && konumOrani >= 0.10 && isRising && prevC && prevC.close > prevC.open && lastC.vol > avgVol * 1.1;
+
+                if (tepeDonusShort) { shortSc += 35; shortR.push('🎯 TEPE DÖNÜŞ SHORT'); }
+                if (dipDonusLong) { longSc += 35; longR.push('🎯 DİP DÖNÜŞ LONG'); }
+                /* RADAR_SD_ERKEN_V1 */
                 if(atSupport && isRising){ longSc+=25; longR.push('🛡️ Destek Sekmesi'); }
                 if(atResistance && !isPump){ longSc-=20; longR.push('⚠️ Direnç Riski'); }
                 else if((hi - lastPr) / rng <= 0.28 && !isPump){ longSc-=15; longR.push('Direnç Yakın'); }
