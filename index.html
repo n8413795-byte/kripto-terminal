@@ -1281,106 +1281,45 @@ setInterval(function(){
 
 
 
+
+
+
 <script>
-/* TAM_OTOMATIK_SL_V5 */
+/* GERCEK_CLOSE_V6 */
 (function(){
-  var maxRoiTakip = {};
-  var kapatiliyor = {};
-
-  function pozisyonuZorlaKapat(idx, p, cikisFiyat, sebep){
-    if (kapatiliyor[p.id]) return;
-    kapatiliyor[p.id] = true;
-
-    var marjin = Number(p.margin || 0);
-    var lev = Number(p.leverage || 10);
-    var ent = Number(p.entry || 0);
-    var fark = p.side === 'BUY' ? (cikisFiyat - ent) / ent : (ent - cikisFiyat) / ent;
-    var hamPnl = marjin * lev * fark;
-    // Zarar marjinin %90'ini asla gecemez (Likidasyon siniri)
-    if (hamPnl < -marjin * 0.90) hamPnl = -marjin * 0.90;
-    var netPnl = Number(hamPnl.toFixed(2));
-    var roi = marjin > 0 ? Number(((netPnl / marjin) * 100).toFixed(2)) : 0;
-
-    demoData.balance = Number((Number(demoData.balance || 0) + marjin + netPnl).toFixed(2));
-    if (!Array.isArray(demoData.history)) demoData.history = [];
-    var simdi = new Date();
-    demoData.history.unshift({
-      symbol: p.symbol,
-      side: p.side,
-      leverage: lev,
-      entry: ent,
-      exitPrice: cikisFiyat,
-      margin: marjin,
-      pnl: netPnl,
-      netPnl: netPnl,
-      roi: roi,
-      reason: sebep,
-      closeDate: simdi.toLocaleDateString('tr-TR'),
-      closeTime: simdi.toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'})
-    });
-
-    demoData.positions.splice(idx, 1);
-    delete kapatiliyor[p.id];
-    if (typeof saveDemoData === 'function') saveDemoData();
-    if (typeof renderPositions === 'function') renderPositions();
-    if (typeof renderHistory === 'function') renderHistory();
-    if (typeof renderStats === 'function') renderStats();
-  }
-
+  var kilitli = {};
   setInterval(function(){
     try {
-      if (typeof demoData === 'undefined' || !Array.isArray(demoData.positions) || typeof livePrices === 'undefined') return;
+      var veri = JSON.parse(localStorage.getItem('kripto_pro_v2') || 'null');
+      if (!veri || !Array.isArray(veri.positions)) return;
 
-      var degisti = false;
-      for (var i = demoData.positions.length - 1; i >= 0; i--) {
-        var p = demoData.positions[i];
-        var lev = Number(p.leverage || 10);
-        var ent = Number(p.entry || 0);
-        var cur = Number(livePrices[p.symbol] || 0);
-        if (ent <= 0 || cur <= 0) continue;
+      for (var i = veri.positions.length - 1; i >= 0; i--) {
+        var p = veri.positions[i];
+        if (!p || kilitli[p.id]) continue;
 
-        var fark = p.side === 'BUY' ? (cur - ent) / ent : (ent - cur) / ent;
-        var roi = fark * lev * 100;
+        var kartlar = document.querySelectorAll('.pos-card, [id*="pos"], #positionsList > div');
+        var kart = kartlar[i];
+        if (!kart) continue;
 
-        // 1. SL bossa veya ters kalmissa zorunlu -%60 ROI SL ata
-        var sl = Number(p.sl || 0);
-        var slMesafe = 0.60 / lev;
-        if (sl <= 0 || (p.side === 'BUY' && !p.trailingActive && sl >= ent) || (p.side === 'SELL' && !p.trailingActive && sl <= ent)) {
-          p.sl = p.side === 'BUY' ? Number((ent * (1 - slMesafe)).toFixed(6)) : Number((ent * (1 + slMesafe)).toFixed(6));
-          sl = p.sl;
-          degisti = true;
+        var metin = kart.innerText || '';
+        // Kart uzerindeki gercek ROI yuzdesini oku (orn: -113.93% ROI)
+        var roiEslesme = metin.match(/([+-]?\d+(?:\.\d+)?)%\s*ROI/i);
+        var pnlEslesme = metin.match(/([+-]?\d+(?:\.\d+)?)\s*\$/);
+
+        if (roiEslesme) {
+          var roi = parseFloat(roiEslesme[1]);
+          var pnl = pnlEslesme ? parseFloat(pnlEslesme[1]) : 0;
+          var marjin = Number(p.margin || 800);
+
+          // Eger ROI -60% veya altina dustuyse ANINDA sistemin kendi closePosition fonksiyonuyla kapat
+          if (roi <= -60) {
+            kilitli[p.id] = true;
+            var sinirliZarar = pnl < -marjin * 0.60 ? Number((-marjin * 0.60).toFixed(2)) : pnl;
+            if (typeof closePosition === 'function') {
+              closePosition(p.id, sinirliZarar, 'SL Stop (-%60)');
+            }
+          }
         }
-
-        // 2. Kademeli Iz Suren & Basabas
-        if (!maxRoiTakip[p.id] || roi > maxRoiTakip[p.id]) maxRoiTakip[p.id] = roi;
-        var zirve = maxRoiTakip[p.id];
-        var hedefRoi = null;
-        if (zirve >= 50) hedefRoi = zirve * 0.75;
-        else if (zirve >= 25) hedefRoi = zirve - 10;
-        else if (zirve >= 12) hedefRoi = 1.5;
-
-        if (hedefRoi !== null) {
-          var kilitFark = (hedefRoi / 100) / lev;
-          var yeniSl = p.side === 'BUY' ? Number((ent * (1 + kilitFark)).toFixed(6)) : Number((ent * (1 - kilitFark)).toFixed(6));
-          if (p.side === 'BUY' && yeniSl > sl) { p.sl = yeniSl; sl = yeniSl; p.trailingActive = true; degisti = true; }
-          if (p.side === 'SELL' && yeniSl < sl) { p.sl = yeniSl; sl = yeniSl; p.trailingActive = true; degisti = true; }
-        }
-
-        // 3. GERCEK TETIKLEME: Fiyat SL'ye veya -%60 ROI / TP'ye degdiyse ANINDA KAPAT
-        var tp = Number(p.tp || 0);
-        var slDegdi = (p.side === 'BUY' && cur <= sl) || (p.side === 'SELL' && cur >= sl);
-        var tpDegdi = tp > 0 && ((p.side === 'BUY' && cur >= tp) || (p.side === 'SELL' && cur <= tp));
-
-        if (tpDegdi) {
-          pozisyonuZorlaKapat(i, p, cur, 'TP Kâr Al');
-        } else if (slDegdi || roi <= -60) {
-          pozisyonuZorlaKapat(i, p, sl > 0 ? sl : cur, p.trailingActive ? 'İz Süren / Başabaş' : 'SL Stop (-%60)');
-        }
-      }
-
-      if (degisti) {
-        if (typeof saveDemoData === 'function') saveDemoData();
-        if (typeof renderPositions === 'function') renderPositions();
       }
     } catch(e){}
   }, 1000);
