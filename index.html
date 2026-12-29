@@ -1441,4 +1441,70 @@ setInterval(function(){
 })();
 </script>
 
-</body></html>
+
+<script>
+// BTC_YON_FILTRESI_AKTIF
+window.btcTrendDurumu = "NOTR"; // YUKSELIS, DUSUS, NOTR
+
+async function btcTrendGuncelle() {
+    try {
+        const res = await fetch("https://binance.com");
+        const data = await res.json();
+        if (data && data.length >= 21) {
+            const kapanislar = data.map(k => parseFloat(k[4]));
+            const sonFiyat = kapanislar[kapanislar.length - 1];
+            const ema20 = kapanislar.slice(-20).reduce((a, b) => a + b, 0) / 20;
+            const oncekiFiyat = kapanislar[kapanislar.length - 4]; // 45 dk öncesi
+
+            if (sonFiyat < ema20 && sonFiyat < oncekiFiyat) {
+                window.btcTrendDurumu = "DUSUS";
+            } else if (sonFiyat > ema20 && sonFiyat > oncekiFiyat) {
+                window.btcTrendDurumu = "YUKSELIS";
+            } else {
+                window.btcTrendDurumu = "NOTR";
+            }
+            // Radar başlığına küçük bilgi ekle
+            const basliklar = document.querySelectorAll("h1, h2, h3, div, span");
+            basliklar.forEach(el => {
+                if (el.childNodes.length === 1 && el.textContent.includes("Çoklu Onay Radarı")) {
+                    let ikon = window.btcTrendDurumu === "DUSUS" ? "🔴 BTC Düşüşte (Long Kapalı)" : 
+                               window.btcTrendDurumu === "YUKSELIS" ? "🟢 BTC Yükselişte (Short Kapalı)" : "🟡 BTC Yatay";
+                    el.innerHTML = `Çoklu Onay Radarı (140 Coin) <span style="font-size:11px; margin-left:6px; padding:2px 6px; border-radius:4px; background:#222;">${ikon}</span>`;
+                }
+            });
+        }
+    } catch (e) {
+        console.log("BTC trend kontrolü bekleniyor...");
+    }
+}
+// Sayfa açılışında ve her 30 saniyede bir BTC yönünü kontrol et
+btcTrendGuncelle();
+setInterval(btcTrendGuncelle, 30000);
+
+// Ekrana basılan sinyalleri anlık denetleyen koruma kalkanı (Mevcut kodu bozmaz)
+const radarGozlemci = new MutationObserver(() => {
+    if (window.btcTrendDurumu === "NOTR") return;
+    
+    document.querySelectorAll("div, tr, li").forEach(kart => {
+        const metin = kart.innerText || "";
+        // Sadece radar sinyal kartlarını hedefle (4/4 TAM UYUM veya GÜÇLÜ LONG/SHORT içerenler)
+        if (metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT")) {
+            // Kartın en içteki kapsayıcısını bul
+            if (kart.children.length > 0 && kart.offsetHeight < 150) {
+                if (window.btcTrendDurumu === "DUSUS" && metin.includes("LONG")) {
+                    kart.style.display = "none";
+                } else if (window.btcTrendDurumu === "YUKSELIS" && metin.includes("SHORT")) {
+                    kart.style.display = "none";
+                } else {
+                    kart.style.display = "";
+                }
+            }
+        }
+    });
+});
+window.addEventListener("DOMContentLoaded", () => {
+    radarGozlemci.observe(document.body, { childList: true, subtree: true });
+});
+</script>
+</body>
+</html>
