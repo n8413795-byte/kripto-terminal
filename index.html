@@ -1444,10 +1444,11 @@ setInterval(function(){
 
 
 
+
 <script>
-// BTC_YON_FILTRESI_AKTIF_V3
+// BTC_YON_FILTRESI_AKTIF_V5
 window.btcTrendDurumu = "BEKLENIYOR";
-window.btcSonMetin = "⏳ BTC Yükleniyor...";
+window.btcSonMetin = "⏳ BTC Taranıyor...";
 window.btcSonRenk = "#444";
 
 function rozetGuncelle(metin, renk) {
@@ -1458,14 +1459,11 @@ function rozetGuncelle(metin, renk) {
 
 function rozetKonumlandir() {
     let rozet = document.getElementById("btc-filtre-rozet");
-    // Sadece Radar sayfası görünürken rozeti göster
     const radarAcikMi = document.body.innerText.includes("Çoklu Onay Radarı");
-    
     if (!radarAcikMi) {
         if (rozet) rozet.style.display = "none";
         return;
     }
-
     if (!rozet) {
         rozet = document.createElement("div");
         rozet.id = "btc-filtre-rozet";
@@ -1478,13 +1476,65 @@ function rozetKonumlandir() {
     rozet.style.color = "#fff";
 }
 
+function btcMumAnalizEt(json) {
+    if (!Array.isArray(json) || json.length < 20) return;
+    // Binance kline dizisi kontrolü: [openTime, open, high, low, close, ...]
+    if (!Array.isArray(json[0]) || json[0].length < 5) return;
+    
+    const kapanislar = json.map(m => parseFloat(m[4]));
+    const sonFiyat = kapanislar[kapanislar.length - 1];
+    // BTC fiyat aralığı kontrolü (10.000$ - 500.000$ arası ise kesin BTC verisidir)
+    if (sonFiyat < 10000 || sonFiyat > 500000) return;
+
+    const ema20 = kapanislar.slice(-20).reduce((a, b) => a + b, 0) / 20;
+    const oncekiFiyat = kapanislar[kapanislar.length - 4];
+
+    if (sonFiyat < ema20 && sonFiyat < oncekiFiyat) {
+        window.btcTrendDurumu = "DUSUS";
+        rozetGuncelle("🔴 BTC Düşüşte (Long Kapalı)", "#b91c1c");
+    } else if (sonFiyat > ema20 && sonFiyat > oncekiFiyat) {
+        window.btcTrendDurumu = "YUKSELIS";
+        rozetGuncelle("🟢 BTC Yükselişte (Short Kapalı)", "#15803d");
+    } else {
+        window.btcTrendDurumu = "NOTR";
+        rozetGuncelle("🟡 BTC Yatay (Tümü Açık)", "#a16207");
+    }
+    kartlariFiltrele();
+}
+
+// Sitenin kendi yaptığı BTCUSDT veri isteklerini arka planda dinle
+const orijinalFetch = window.fetch;
+window.fetch = async function(...args) {
+    const response = await orijinalFetch.apply(this, args);
+    try {
+        const urlStr = args[0] ? args[0].toString() : "";
+        if (urlStr.includes("BTCUSDT") && urlStr.includes("klines")) {
+            const klon = response.clone();
+            klon.json().then(data => btcMumAnalizEt(data)).catch(() => {});
+        }
+    } catch (e) {}
+    return response;
+};
+
+// Sayfa açılışında BTC verisini sitenin kendi yoluyla tetikle
+async function btcIlkTetikleme() {
+    const yol = ["https://fapi.binance", ".com/fapi/v1/klines", "?symbol=BTCUSDT&interval=15m&limit=25"].join("");
+    try {
+        const res = await orijinalFetch(yol);
+        const data = await res.json();
+        btcMumAnalizEt(data);
+    } catch (e) {
+        // Sitenin kendi Piyasa/Radar taramasından gelecek BTC verisini bekle
+    }
+}
+
 function kartlariFiltrele() {
     rozetKonumlandir();
     if (window.btcTrendDurumu !== "DUSUS" && window.btcTrendDurumu !== "YUKSELIS") return;
 
     document.querySelectorAll("div").forEach(kart => {
         const metin = kart.innerText || "";
-        if ((metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT")) && kart.offsetHeight > 40 && kart.offsetHeight < 140) {
+        if ((metin.includes("TAM UYUM") || metin.includes("GÜÇLÜ LONG") || metin.includes("GÜÇLÜ SHORT") || metin.includes("15m+1h")) && kart.offsetHeight > 40 && kart.offsetHeight < 140) {
             if (window.btcTrendDurumu === "DUSUS" && metin.includes("LONG")) {
                 kart.style.display = "none";
             } else if (window.btcTrendDurumu === "YUKSELIS" && metin.includes("SHORT")) {
@@ -1496,54 +1546,65 @@ function kartlariFiltrele() {
     });
 }
 
-async function btcTrendGuncelle() {
-    // Sırasıyla Binance Futures, Binance Spot ve Bybit API dener (biri engellense bile diğeri çalışır)
-    const kaynaklar = [
-        { tip: "binance", url: "https://binance.com" },
-        { tip: "binance", url: "https://binance.com" },
-        { tip: "bybit",   url: "https://bybit.com" }
-    ];
+// 2. ADIM: Bakiye Düzeltici
+function bakiyeGuncelle(yeniTutar) {
+    let degisti = false;
+    for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const val = localStorage.getItem(key);
+        if (!val) continue;
 
-    for (let k of kaynaklar) {
-        try {
-            const res = await fetch(k.url);
-            const json = await res.json();
-            let kapanislar = [];
-
-            if (k.tip === "binance" && Array.isArray(json)) {
-                kapanislar = json.map(m => parseFloat(m[4]));
-            } else if (k.tip === "bybit" && json.result && Array.isArray(json.result.list)) {
-                kapanislar = json.result.list.reverse().map(m => parseFloat(m[4]));
+        if (!isNaN(parseFloat(val)) && isFinite(val)) {
+            if (parseFloat(val) > 5000000 || yeniTutar !== null) {
+                localStorage.setItem(key, (yeniTutar !== null ? yeniTutar : 150000).toString());
+                degisti = true;
             }
-
-            if (kapanislar.length >= 21) {
-                const sonFiyat = kapanislar[kapanislar.length - 1];
-                const ema20 = kapanislar.slice(-20).reduce((a, b) => a + b, 0) / 20;
-                const oncekiFiyat = kapanislar[kapanislar.length - 4];
-
-                if (sonFiyat < ema20 && sonFiyat < oncekiFiyat) {
-                    window.btcTrendDurumu = "DUSUS";
-                    rozetGuncelle("🔴 BTC Düşüşte (Long Kapalı)", "#b91c1c");
-                } else if (sonFiyat > ema20 && sonFiyat > oncekiFiyat) {
-                    window.btcTrendDurumu = "YUKSELIS";
-                    rozetGuncelle("🟢 BTC Yükselişte (Short Kapalı)", "#15803d");
-                } else {
-                    window.btcTrendDurumu = "NOTR";
-                    rozetGuncelle("🟡 BTC Yatay (Tümü Açık)", "#a16207");
+        } else if (val.startsWith("{")) {
+            try {
+                let obj = JSON.parse(val);
+                let objeDegisti = false;
+                for (let k in obj) {
+                    if (typeof obj[k] === "number" && (obj[k] > 5000000 || (yeniTutar !== null && (k.toLowerCase().includes("bak") || k.toLowerCase().includes("bal") || k.toLowerCase().includes("cash") || k.toLowerCase().includes("usdt"))))) {
+                        obj[k] = yeniTutar !== null ? yeniTutar : 150000;
+                        objeDegisti = true;
+                    }
                 }
-                kartlariFiltrele();
-                return;
-            }
-        } catch (e) {}
+                if (objeDegisti) {
+                    localStorage.setItem(key, JSON.stringify(obj));
+                    degisti = true;
+                }
+            } catch(e) {}
+        }
     }
-    rozetGuncelle("⚠️ BTC Bağlantı Hatası", "#444");
+    if (degisti) location.reload();
 }
 
-setInterval(btcTrendGuncelle, 15000);
+setInterval(btcIlkTetikleme, 15000);
 setInterval(kartlariFiltrele, 1000);
-window.addEventListener("load", btcTrendGuncelle);
+setInterval(() => {
+    if (document.getElementById("ozel-bakiye-btn")) return;
+    document.querySelectorAll("button").forEach(btn => {
+        if (btn.textContent && btn.textContent.includes("Yedek Yükle")) {
+            const yeniBtn = document.createElement("button");
+            yeniBtn.id = "ozel-bakiye-btn";
+            yeniBtn.textContent = "✏️ Bakiye";
+            yeniBtn.style.cssText = "margin-left:6px; padding:6px 10px; background:#d97706; color:#fff; border:none; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;";
+            yeniBtn.onclick = () => {
+                const giris = prompt("Yeni demo bakiyenizi USD olarak yazın (Örn: 10000 veya 150000):", "150000");
+                if (giris && !isNaN(parseFloat(giris))) bakiyeGuncelle(parseFloat(giris));
+            };
+            btn.parentNode.appendChild(yeniBtn);
+        }
+    });
+}, 1500);
+
+window.addEventListener("load", () => {
+    btcIlkTetikleme();
+    setTimeout(() => bakiyeGuncelle(null), 800);
+});
 </script>
 </body>
+
 
 
 </html>
