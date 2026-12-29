@@ -1585,63 +1585,52 @@ setInterval(() => {
 })();
 </script>
 
-<style id="radar-duzen-v21">
-/* Üstteki BTC barı ilk kartın üstünü kapatmasın */
-#btc-filtre-bar {
-    top: 8px !important;
+
+<style id="radar-sade-v22">
+.radar-alt-etiketler > .erken-sinyal-rozet,
+.radar-alt-etiketler > .pump-dump-rozet,
+.radar-alt-etiketler > .sikisma-rozet,
+.radar-alt-etiketler > .cift-onay-rozet,
+.radar-alt-etiketler > .funding-squeeze-rozet {
+    display: none !important;
 }
-/* Radar kartlarını dikey düzenli ve ferah yap */
 .radar-duzenli-kart {
     display: flex !important;
     flex-direction: column !important;
-    gap: 6px !important;
-    padding: 10px 12px !important;
-    margin-bottom: 8px !important;
-    height: auto !important;
-    max-height: none !important;
+    gap: 8px !important;
+    padding: 12px !important;
+    margin-bottom: 10px !important;
     border-radius: 10px !important;
 }
-.radar-ust-satir {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    width: 100% !important;
-    gap: 8px !important;
+.net-karar-kutusu {
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: bold;
+    text-align: left;
+    line-height: 1.35;
 }
-.radar-alt-etiketler {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 5px !important;
-    width: 100% !important;
-    padding-top: 4px !important;
-    border-top: 1px solid rgba(255,255,255,0.06) !important;
+.sade-alt-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
 }
-.radar-alt-etiketler > span,
-.radar-alt-etiketler > div,
-.radar-alt-etiketler > button {
-    margin: 0 !important;
-    white-space: nowrap !important;
-    font-size: 10px !important;
-    padding: 3px 7px !important;
-    border-radius: 5px !important;
-    line-height: 1.2 !important;
-}
-.radar-alt-etiketler > .hizli-islem-btn {
+.sade-alt-bar .hizli-islem-btn {
     margin-left: auto !important;
-    padding: 4px 10px !important;
-    font-size: 11px !important;
+    padding: 6px 14px !important;
+    font-size: 12px !important;
+    border-radius: 6px !important;
 }
 </style>
 
 <script>
-// RADAR_DUZEN_V21
+// RADAR_SADE_KARAR_V22
 (function() {
-    function kartlariDuzenle() {
-        const radarAcik = document.body.innerText.includes("Çoklu Onay Radarı");
-        if (!radarAcik) return;
+    function kartlariSadelestir() {
+        if (!document.body.innerText.includes("Çoklu Onay Radarı")) return;
 
-        // Radar listesi kapsayıcısına üst boşluk ver
         document.querySelectorAll("div").forEach(el => {
             if (el.innerText && el.innerText.includes("Çoklu Onay Radarı") && el.offsetHeight < 70) {
                 el.style.marginTop = "28px";
@@ -1652,44 +1641,70 @@ setInterval(() => {
             const metin = kart.innerText || "";
             const kartMi = (metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("GÜVEN")) &&
                            kart.innerHTML.includes("USDT") &&
-                           kart.offsetHeight > 35 && kart.offsetHeight < 260;
-
+                           kart.offsetHeight > 35 && kart.offsetHeight < 300;
             if (!kartMi) return;
 
             kart.classList.add("radar-duzenli-kart");
 
-            // Alt etiket kutusunu oluştur veya bul
-            let altKutu = kart.querySelector(".radar-alt-etiketler");
-            if (!altKutu) {
-                altKutu = document.createElement("div");
-                altKutu.className = "radar-alt-etiketler";
-                kart.appendChild(altKutu);
+            // Eski kalabalık rozetleri gizle
+            kart.querySelectorAll(".erken-sinyal-rozet, .pump-dump-rozet, .sikisma-rozet, .cift-onay-rozet, .funding-squeeze-rozet").forEach(r => {
+                r.style.display = "none";
+            });
+
+            const longMu = metin.includes("LONG") || metin.includes("(AL)");
+            const sikismaVar = kart.querySelector(".sikisma-rozet") !== null;
+            const ciftOnayVar = kart.querySelector(".cift-onay-rozet") !== null;
+            const squeezeVar = kart.querySelector(".funding-squeeze-rozet")?.innerText.includes("Squeeze");
+            const yigilmaVar = kart.querySelector(".funding-squeeze-rozet")?.innerText.includes("Yığılması");
+
+            // Tek net Türkçe karar cümlesi oluştur
+            let sebepler = [];
+            if (longMu) sebepler.push("Destekten döndü");
+            else sebepler.push("Dirençten döndü");
+
+            if (ciftOnayVar) sebepler.push("15m+1h uyumlu");
+            if (sikismaVar) sebepler.push("patlamaya hazır");
+            if (squeezeVar && longMu) sebepler.push("yükseliş baskısı güçlü");
+            if (yigilmaVar && longMu) sebepler.push("⚠️ dikkat: kalabalık riski");
+
+            let kararKutu = kart.querySelector(".net-karar-kutusu");
+            if (!kararKutu) {
+                kararKutu = document.createElement("div");
+                kararKutu.className = "net-karar-kutusu";
+                kart.appendChild(kararKutu);
             }
 
-            // Eklenen tüm rozet ve butonları düzenli alt satıra topla
-            const rozetSiniflari = [
-                ".erken-sinyal-rozet",
-                ".pump-dump-rozet",
-                ".sikisma-rozet",
-                ".cift-onay-rozet",
-                ".funding-squeeze-rozet",
-                ".acik-islem-rozet",
-                ".hizli-islem-btn"
-            ];
+            if (longMu) {
+                kararKutu.style.background = "rgba(16, 185, 129, 0.14)";
+                kararKutu.style.color = "#6ee7b7";
+                kararKutu.style.border = "1px solid rgba(16, 185, 129, 0.35)";
+                kararKutu.textContent = `🎯 NE YAPMALI: AL (Long) — ${sebepler.join(", ")}`;
+            } else {
+                kararKutu.style.background = "rgba(239, 68, 68, 0.14)";
+                kararKutu.style.color = "#fca5a5";
+                kararKutu.style.border = "1px solid rgba(239, 68, 68, 0.35)";
+                kararKutu.textContent = `🎯 NE YAPMALI: SAT (Short) — ${sebepler.join(", ")}`;
+            }
 
-            rozetSiniflari.forEach(sinif => {
-                const el = kart.querySelector(sinif);
-                if (el && el.parentElement !== altKutu) {
-                    altKutu.appendChild(el);
-                }
-            });
+            // Alt bar: Sadece İşlemde rozeti + Hızlı İşlem butonu
+            let altBar = kart.querySelector(".sade-alt-bar");
+            if (!altBar) {
+                altBar = document.createElement("div");
+                altBar.className = "sade-alt-bar";
+                kart.appendChild(altBar);
+            }
+            const islemRozet = kart.querySelector(".acik-islem-rozet");
+            const hizliBtn = kart.querySelector(".hizli-islem-btn");
+            if (islemRozet && islemRozet.parentElement !== altBar) altBar.appendChild(islemRozet);
+            if (hizliBtn && hizliBtn.parentElement !== altBar) altBar.appendChild(hizliBtn);
         });
     }
 
-    setInterval(kartlariDuzenle, 600);
+    setInterval(kartlariSadelestir, 600);
 })();
 </script>
 </body>
+
 
 
 
