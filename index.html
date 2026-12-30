@@ -1942,8 +1942,8 @@ setInterval(() => {
         const karBtn = document.createElement("button");
         karBtn.id = "kardakileri-kapat-btn";
         karBtn.type = "button";
-        karBtn.textContent = "💰 Kârdakileri kapat";
-        karBtn.style.cssText = "margin-right:6px; padding:5px 10px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;";
+        karBtn.textContent = "💰 Kârdakiler";
+        karBtn.style.cssText = "margin-right:5px; padding:6px 9px; background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.4); border-radius:6px; font-size:11px; font-weight:600; white-space:nowrap; cursor:pointer; display:inline-flex; align-items:center;";
 
         karBtn.onclick = () => {
             let kapatilanSayi = 0;
@@ -2092,7 +2092,45 @@ setInterval(() => {
     }, 800);
 })();
 </script>
+
+<style id="sekme-estetik-v37">
+/* Pozisyonlar (20) | Geçmiş | İstatistikler satırının sola taşmasını ve alt satıra kırılmasını önle */
+#kardakileri-kapat-btn + button {
+    padding: 6px 9px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    white-space: nowrap !important;
+    background: rgba(239, 68, 68, 0.15) !important;
+    color: #f87171 !important;
+    border: 1px solid rgba(239, 68, 68, 0.4) !important;
+}
+/* Sekme başlıklarını tek satırda hizala ve taşmayı engelle */
+div:has(> #kardakileri-kapat-btn) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 2px !important;
+    flex-shrink: 0 !important;
+}
+div:has(> div > #kardakileri-kapat-btn) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+}
+div:has(> div > #kardakileri-kapat-btn) button,
+div:has(> div > #kardakileri-kapat-btn) span,
+div:has(> div > #kardakileri-kapat-btn) div {
+    white-space: nowrap !important;
+    font-size: 11px !important;
+}
+</style>
 </body>
+
 
 
 
