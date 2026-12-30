@@ -37,17 +37,21 @@
         zones.forEach(z=>{
             let dist=Math.abs(z.p-curP)/rng;
             
-    const bTolerans = lastClose * 0.0028;
+    
+    const anlikKapanis = recent[recent.length - 1].close;
+    const bTolerans = anlikKapanis * 0.0025;
     let ustTemas = 0, altTemas = 0, sonDokunus = -10;
-    recent.forEach((c, idx) => {
-        if (c.high >= z.p - bTolerans && c.low <= z.p + bTolerans && (idx - sonDokunus >= 3)) {
-            sonDokunus = idx;
+    for (let k = 0; k < recent.length; k++) {
+        const c = recent[k];
+        if (c.high >= z.p - bTolerans && c.low <= z.p + bTolerans && (k - sonDokunus >= 3)) {
+            sonDokunus = k;
             if (c.close >= z.p) ustTemas++; else altTemas++;
         }
-    });
+    }
     z.hits = Math.max(z.hits, ustTemas + altTemas);
     z.rolTesti = (ustTemas >= 1 && altTemas >= 1);
     z.score = (z.hits >= 2 ? z.hits * 40 : -9999) + (z.lastIdx / recent.length) * 12 - (dist * 14);
+    
     
         });
         zones.sort((a,b)=>b.score-a.score);
@@ -69,13 +73,13 @@
     resList.forEach((z,idx)=>{
         priceLines.push(candleSeries.createPriceLine({
             price:z.p,color:'#ff1744',lineWidth:idx===0?3:2,lineStyle:0,
-            axisLabelVisible:true,lineWidth:2,title:`DİRENÇ · ${z.rolTesti?'Yeni rol testi · ':''}${z.hits}x`
+            axisLabelVisible:false,lineWidth:2,title:`Direnç · ${z.rolTesti?'Yeni rol testi · ':''}${z.hits}x · ${z.p.toFixed(z.p<1?5:2)}`
         }));
     });
     supList.forEach((z,idx)=>{
         priceLines.push(candleSeries.createPriceLine({
             price:z.p,color:'#00ff66',lineWidth:idx===0?3:2,lineStyle:0,
-            axisLabelVisible:true,lineWidth:2,title:`DESTEK · ${z.rolTesti?'Yeni rol testi · ':''}${z.hits}x`
+            axisLabelVisible:false,lineWidth:2,title:`Destek · ${z.rolTesti?'Yeni rol testi · ':''}${z.hits}x · ${z.p.toFixed(z.p<1?5:2)}`
         }));
     });
 }if(showTrades){demoData.positions.filter(p=>p.symbol===currentSymbol).forEach(p=>{priceLines.push(candleSeries.createPriceLine({price:p.entry,color:p.side==='LONG'?'#0ecb81':'#f6465d',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:`AÇIK ${p.side}`}));const t=findNearestTime(candles,Math.floor(p.id/1000)+10800);if(t)allM.push({time:t,position:p.side==='LONG'?'belowBar':'aboveBar',color:'#f0b90b',shape:p.side==='LONG'?'arrowUp':'arrowDown',text:`AÇIK ${p.side}`});});demoData.history.filter(h=>h.symbol===currentSymbol).forEach(h=>{const tOpen=findNearestTime(candles,Math.floor(h.id/1000)+10800);if(tOpen)allM.push({time:tOpen,position:h.side==='LONG'?'belowBar':'aboveBar',color:'#2962ff',shape:h.side==='LONG'?'arrowUp':'arrowDown',text:`GEÇMİŞ ${h.side}`});if(h.closeId){const tClose=findNearestTime(candles,Math.floor(h.closeId/1000)+10800);if(tClose)allM.push({time:tClose,position:h.side==='LONG'?'aboveBar':'belowBar',color:h.pnl>=0?'#0ecb81':'#f6465d',shape:'circle',text:`KAPANDI (${h.pnl>=0?'+':''}${h.pnl.toFixed(1)}$)`});}});}allM.sort((a,b)=>a.time-b.time);candleSeries.setMarkers(allM);}async function loadChartData(resetScale=false){try{const res=await fetch(`${API_URL}klines?symbol=${currentSymbol}&interval=${currentTF}&limit=1000`);const raw=await res.json();if(!Array.isArray(raw)||raw.length===0)return;const candles=raw.map(d=>({time:d[0]/1000+10800,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));lastCandles=candles;currentPrice=candles[candles.length-1].close;const prec=currentPrice<0.01?6:(currentPrice<1?5:(currentPrice<10?4:2));const minMove=1/Math.pow(10,prec);[candleSeries,ema200Series,ema50Series,bbUpper,bbLower].forEach(s=>s.applyOptions({priceFormat:{type:'price',precision:prec,minMove:minMove}}));candleSeries.setData(candles);const e50=calcEMA(candles,50);ema200Series.setData(calcEMA(candles,200));ema50Series.setData(e50);const bb=calcBB(candles);bbUpper.setData(bb.upper);bbLower.setData(bb.lower);rsiSeries.setData(calcRSI(candles));const{wt1Arr,wt2Arr}=calcWaveTrend(candles);wt1Series.setData(wt1Arr);wt2Series.setData(wt2Arr);drawChartMarkersAndLines(candles);const utMarkers=calcUTBot(candles,e50);if(utMarkers.length>0&&utMarkers[utMarkers.length-1].text==='AL+'&&utMarkers[utMarkers.length-1].time>=candles[candles.length-2].time){sendBuyAlert(currentSymbol,currentPrice,currentTF);}allPrices[currentSymbol]=currentPrice;document.getElementById('headerPrice').innerText='$'+currentPrice;if(resetScale){mainChart.priceScale('right').applyOptions({autoScale:true});mainChart.timeScale().fitContent();}resizeCharts();checkTPSL();renderDemo();}catch(e){console.error(e);}}async function scanSmartRadar(){
@@ -2208,7 +2212,27 @@ setInterval(() => {
 </script>
 
 
+
+<script>
+// ZONE_BANT_V48
+(function() {
+    const origFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
+        if (typeof text === "string" && (text.startsWith("Direnç ·") || text.startsWith("Destek ·"))) {
+            const destekMi = text.startsWith("Destek");
+            this.save();
+            // İlk görseldeki gibi şeffaf gri/yeşil/kırmızı bölge bandı
+            this.fillStyle = destekMi ? "rgba(16, 185, 129, 0.13)" : "rgba(239, 68, 68, 0.13)";
+            this.fillRect(0, y - 6, this.canvas.width, 22);
+            this.fillStyle = destekMi ? "#6ee7b7" : "#fca5a5";
+            this.restore();
+        }
+        return origFillText.apply(this, arguments);
+    };
+})();
+</script>
 </body>
+
 
 
 
