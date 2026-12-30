@@ -1919,7 +1919,116 @@ setInterval(() => {
     window.addEventListener("load", () => setTimeout(gecmisNanTemizle, 500));
 })();
 </script>
+
+<script>
+// KARDAKILERI_KAPAT_BALINA_V30
+(function() {
+    window.balinaHacimCache = {};
+
+    // ==========================================
+    // 1. DENEME HESABI: "💰 KÂRDAKİLERİ KAPAT" BUTONU
+    // ==========================================
+    function kardakileriKapatButonuEkle() {
+        if (document.getElementById("kardakileri-kapat-btn")) return;
+
+        let tumunuKapatBtn = null;
+        document.querySelectorAll("button").forEach(btn => {
+            if (btn.textContent && btn.textContent.trim() === "Tümünü kapat") {
+                tumunuKapatBtn = btn;
+            }
+        });
+        if (!tumunuKapatBtn || !tumunuKapatBtn.parentNode) return;
+
+        const karBtn = document.createElement("button");
+        karBtn.id = "kardakileri-kapat-btn";
+        karBtn.type = "button";
+        karBtn.textContent = "💰 Kârdakileri kapat";
+        karBtn.style.cssText = "margin-right:6px; padding:5px 10px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;";
+
+        karBtn.onclick = () => {
+            let kapatilanSayi = 0;
+            // Ekrandaki açık pozisyon kartlarını tara, yeşil (+ kârlı) olanların Kapat butonuna bas
+            document.querySelectorAll("div").forEach(kart => {
+                const metin = kart.innerText || "";
+                if (metin.includes("Büyüklük:") && metin.includes("Marjin:") && metin.includes("ROI") && kart.offsetHeight > 50 && kart.offsetHeight < 210) {
+                    const karMatch = metin.match(/\+([0-9,\.]+)\s*\$/);
+                    if (karMatch && parseFloat(karMatch[1]) > 0) {
+                        kart.querySelectorAll("button").forEach(b => {
+                            if (b.textContent && b.textContent.trim() === "Kapat") {
+                                b.click();
+                                kapatilanSayi++;
+                            }
+                        });
+                    }
+                }
+            });
+
+            if (typeof showToast === "function") {
+                if (kapatilanSayi > 0) showToast(`💰 ${kapatilanSayi} adet kârlı pozisyon kapatıldı!`);
+                else showToast("ℹ️ Şu an kârda açık pozisyon bulunmuyor.");
+            }
+        };
+
+        tumunuKapatBtn.parentNode.insertBefore(karBtn, tumunuKapatBtn);
+    }
+
+    // ==========================================
+    // 2. RADAR: 🐋 BALİNA HACİM PATLAMASI (3x+) TARAYICISI
+    // ==========================================
+    const sonFetch = window.fetch;
+    window.fetch = async function(...args) {
+        const res = await sonFetch.apply(this, args);
+        try {
+            const url = args[0] ? args[0].toString() : "";
+            if (url.includes("klines") && url.includes("symbol=")) {
+                const m = url.match(/symbol=([A-Z0-9]+)/);
+                const sym = m ? m[1] : null;
+                if (sym) {
+                    res.clone().json().then(json => {
+                        if (!Array.isArray(json) || json.length < 15) return;
+                        const sonHacim = parseFloat(json[json.length - 1][5]);
+                        const gecmisHacimler = json.slice(-15, -1).map(k => parseFloat(k[5]));
+                        const ortHacim = gecmisHacimler.reduce((a, b) => a + b, 0) / gecmisHacimler.length;
+                        if (ortHacim > 0) {
+                            const kat = sonHacim / ortHacim;
+                            window.balinaHacimCache[sym] = kat;
+                        }
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+        return res;
+    };
+
+    function balinaEtiketleriniGuncelle() {
+        if (!document.body.innerText.includes("Çoklu Onay Radarı")) return;
+
+        document.querySelectorAll("div").forEach(kart => {
+            const metin = kart.innerText || "";
+            if ((metin.includes("LONG (AL)") || metin.includes("SHORT (SAT)") || metin.includes("GÜVEN")) && kart.innerHTML.includes("USDT")) {
+                const m = metin.match(/([A-Z0-9]+USDT)/);
+                if (!m) return;
+                const coin = m[1];
+                const hacimKati = window.balinaHacimCache[coin] || 0;
+
+                if (hacimKati >= 2.8) {
+                    const kararKutu = kart.querySelector(".net-karar-kutusu");
+                    if (kararKutu && !kararKutu.textContent.includes("🐋")) {
+                        kararKutu.textContent += ` | 🐋 Balina Hacmi (${hacimKati.toFixed(1)}x)`;
+                        // Balina hacmi yakalandığında uyarı zili çal
+                        if (typeof bipSesiCal === "function") bipSesiCal();
+                    }
+                }
+            }
+        });
+    }
+
+    setInterval(kardakileriKapatButonuEkle, 1000);
+    setInterval(balinaEtiketleriniGuncelle, 1500);
+})();
+</script>
 </body>
+
 
 
 
