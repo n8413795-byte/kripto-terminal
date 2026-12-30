@@ -933,7 +933,7 @@ function kartlariFiltrele() {
         const coinAdi = coinEslesme ? coinEslesme[1] : null;
         if (!coinAdi) return;
 
-        const yon = (metin.includes("LONG") || metin.includes("(AL)")) ? "AL" : "SAT";
+        const yon = (metin.includes("SHORT (SAT)") || metin.includes("SHORT")) ? "SAT" : "AL";
         const analiz = window.coinAnalizCache[coinAdi] || {};
 
         // 1. PUMP / DUMP Rozeti Ekle
@@ -1651,7 +1651,7 @@ setInterval(() => {
                 r.style.display = "none";
             });
 
-            const longMu = metin.includes("LONG") || metin.includes("(AL)");
+            const longMu = !(metin.includes("SHORT (SAT)") || metin.includes("SHORT"));
             const sikismaVar = kart.querySelector(".sikisma-rozet") !== null;
             const ciftOnayVar = kart.querySelector(".cift-onay-rozet") !== null;
             const squeezeVar = kart.querySelector(".funding-squeeze-rozet")?.innerText.includes("Squeeze");
