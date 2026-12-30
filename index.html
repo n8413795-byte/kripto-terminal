@@ -51,7 +51,7 @@
     }
     z.hits = Math.max(z.hits, ustTemas + altTemas);
     z.rolTesti = (ustTemas >= 1 && altTemas >= 1);
-    z.score = (z.hits >= 2 ? z.hits * 40 : -9999) + (z.lastIdx / recent.length) * 12 - (dist * 14);
+    z.score = (z.hits >= 2 ? z.hits * 40 : -9999) + (z.lastIdx / recent.length) * 12 - (dist * 14); if(z.hits>=2){window._srList.push({p:z.p,t:z.p<anlikKapanis?'DESTEK':'DİRENÇ',h:z.hits,r:z.rolTesti});}
     
     
         });
@@ -72,13 +72,13 @@
     const supList=buildZones(lowSwings.filter(s=>s.p<curP*0.999));
 
     resList.forEach((z,idx)=>{
-        window._srList.push({p:z.p,t:z.p<anlikKapanis?'DESTEK':'DİRENÇ',h:z.hits,r:z.rolTesti});priceLines.push(candleSeries.createPriceLine({
+        priceLines.push(candleSeries.createPriceLine({
             price:z.p,color:'#ff1744',lineWidth:idx===0?3:2,lineStyle:0,
             axisLabelVisible:false,lineWidth:1,title:`DİRENÇ · ${z.rolTesti?'Yeni rol testi · ':''}${z.hits}x · ${z.p.toFixed(z.p<1?5:2)}`
         }));
     });
     supList.forEach((z,idx)=>{
-        window._srList.push({p:z.p,t:z.p<anlikKapanis?'DESTEK':'DİRENÇ',h:z.hits,r:z.rolTesti});priceLines.push(candleSeries.createPriceLine({
+        priceLines.push(candleSeries.createPriceLine({
             price:z.p,color:'#00ff66',lineWidth:idx===0?3:2,lineStyle:0,
             axisLabelVisible:false,lineWidth:1,title:`DESTEK · ${z.rolTesti?'Yeni rol testi · ':''}${z.hits}x · ${z.p.toFixed(z.p<1?5:2)}`
         }));
