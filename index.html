@@ -2133,7 +2133,80 @@ setInterval(() => {
     });
 }, 1000);
 </script>
+
+<script>
+// GECMIS_TARIH_SAAT_V39
+(function() {
+    function simdikiTarihSaat() {
+        const d = new Date();
+        const gun = String(d.getDate()).padStart(2, "0");
+        const ay = String(d.getMonth() + 1).padStart(2, "0");
+        const yil = d.getFullYear();
+        const saat = String(d.getHours()).padStart(2, "0");
+        const dk = String(d.getMinutes()).padStart(2, "0");
+        const sn = String(d.getSeconds()).padStart(2, "0");
+        return `${gun}.${ay}.${yil} ${saat}:${dk}:${sn}`;
+    }
+
+    // 1. Geçmişe yeni eklenen her işleme otomatik tam tarih ve saat damgası bas
+    setInterval(() => {
+        try {
+            if (typeof demoData !== "undefined" && Array.isArray(demoData.history)) {
+                let guncellendi = false;
+                demoData.history.forEach(item => {
+                    if (item && !item.tamTarihSaat) {
+                        item.tamTarihSaat = item.date || item.time || simdikiTarihSaat();
+                        guncellendi = true;
+                    }
+                });
+                if (guncellendi && typeof saveDemoData === "function") {
+                    saveDemoData();
+                }
+            }
+        } catch (e) {}
+    }, 1000);
+
+    // 2. "Geçmiş" sekmesi açıldığında her işlemin altına tarih ve saat bilgisini yazdır
+    function gecmisKartlarinaTarihYaz() {
+        try {
+            if (typeof demoData === "undefined" || !Array.isArray(demoData.history) || demoData.history.length === 0) return;
+
+            // Geçmiş sekmesindeki işlem kartlarını bul
+            const gecmisKartlar = [];
+            document.querySelectorAll("div").forEach(kart => {
+                const metin = kart.innerText || "";
+                if (metin.includes("Giriş:") && metin.includes("Çıkış:") && kart.innerHTML.includes("USDT") && kart.offsetHeight > 45 && kart.offsetHeight < 180) {
+                    gecmisKartlar.push(kart);
+                }
+            });
+
+            gecmisKartlar.forEach((kart, index) => {
+                const kayit = demoData.history[index];
+                if (!kayit) return;
+                const tarihMetni = kayit.tamTarihSaat || kayit.time || kayit.date || "";
+                if (!tarihMetni) return;
+
+                let etiket = kart.querySelector(".gecmis-tarih-etiket");
+                if (!etiket) {
+                    etiket = document.createElement("div");
+                    etiket.className = "gecmis-tarih-etiket";
+                    etiket.style.cssText = "margin-top:4px; font-size:10px; color:#9ca3af; display:flex; align-items:center; gap:4px;";
+                    kart.appendChild(etiket);
+                }
+                const sebep = kayit.reason ? ` • ${kayit.reason}` : "";
+                const yeniYazi = `🕒 Kapanış: ${tarihMetni}${sebep}`;
+                if (etiket.textContent !== yeniYazi) {
+                    etiket.textContent = yeniYazi;
+                }
+            });
+        } catch (e) {}
+    }
+
+    setInterval(gecmisKartlarinaTarihYaz, 800);
+})();
+</script>
 </body>
+
 
 
 
