@@ -1287,11 +1287,11 @@ setInterval(() => {
                     const roiMatch = kart.innerText.match(/([\+\-]?[0-9]+\.[0-9]+)%\s*ROI/);
                     const roi = roiMatch ? parseFloat(roiMatch[1]) : 0;
                     
-                    let durum = " | ⏳ +20% Bekliyor";
-                    if (roi >= 30) durum = " | 📈 İz Süren Aktif";
-                    else if (roi >= 20) durum = " | 🛡️ Başabaş Aktif";
+                    let durum = " | ⏳ +20%";
+                    if (roi >= 30) durum = " | 📈 İz Süren";
+                    else if (roi >= 20) durum = " | 🛡️ Başabaş";
 
-                    const temelMetin = txt.split(" | ⏳")[0].split(" | 📈")[0].split(" | 🛡️")[0];
+                    const temelMetin = txt.split(" | ")[0].split(" | 📈")[0].split(" | 🛡️")[0];
                     if (txt !== temelMetin + durum) {
                         el.textContent = temelMetin + durum;
                     }
@@ -2027,7 +2027,73 @@ setInterval(() => {
     setInterval(balinaEtiketleriniGuncelle, 1500);
 })();
 </script>
+
+<style id="ust-bar-duzen-v36">
+#ozel-yedek-bar {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    margin-top: 2px !important;
+    padding-top: 2px !important;
+}
+#ozel-yedek-bar button {
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+</style>
+
+<script>
+// NAN_VE_USTBAR_DUZELT_V36
+(function() {
+    window.addEventListener("load", () => {
+        if (typeof window.closePosition === "function" && !window.closePosition._korumali) {
+            const orijinalClose = window.closePosition;
+            window.closePosition = function(id, reason) {
+                try {
+                    if (typeof demoData !== "undefined" && Array.isArray(demoData.positions)) {
+                        const pos = demoData.positions.find(x => x && x.id === id);
+                        if (pos) {
+                            const fiyat = (typeof lastPrices !== "undefined" && lastPrices[pos.symbol]) ? parseFloat(lastPrices[pos.symbol]) : parseFloat(pos.entry);
+                            if (!fiyat || isNaN(fiyat) || isNaN(parseFloat(pos.entry)) || isNaN(parseFloat(pos.qty))) {
+                                demoData.positions = demoData.positions.filter(x => x && x.id !== id);
+                                if (typeof saveDemoData === "function") saveDemoData();
+                                return;
+                            }
+                        }
+                    }
+                } catch (e) {}
+                return orijinalClose.apply(this, arguments);
+            };
+            window.closePosition._korumali = true;
+        }
+    });
+
+    setInterval(() => {
+        document.querySelectorAll("div").forEach(el => {
+            if (el.innerText && el.innerText.includes("PNL (Net Kar/Zarar)") && el.innerText.includes("NaN")) {
+                el.querySelectorAll("button").forEach(b => {
+                    if (b.textContent && b.textContent.trim() === "Tamam") b.click();
+                });
+            }
+        });
+
+        try {
+            if (typeof demoData !== "undefined" && Array.isArray(demoData.history)) {
+                const eskiUzunluk = demoData.history.length;
+                demoData.history = demoData.history.filter(h => h && !isNaN(Number(h.pnl)) && h.pnl !== null);
+                if (demoData.history.length !== eskiUzunluk && typeof saveDemoData === "function") {
+                    saveDemoData();
+                }
+            }
+        } catch (e) {}
+    }, 800);
+})();
+</script>
 </body>
+
 
 
 
