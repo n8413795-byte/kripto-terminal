@@ -36,7 +36,7 @@
         });
         zones.forEach(z=>{
             let dist=Math.abs(z.p-curP)/rng;
-            z.score=(z.hits*20)+(z.lastIdx/recent.length)*12-(dist*14);
+            z.score=(z.hits>=2?z.hits*35:-999)+(z.lastIdx/recent.length)*12-(dist*14);
         });
         zones.sort((a,b)=>b.score-a.score);
         let chosen=[];
@@ -57,14 +57,14 @@
     resList.forEach((z,idx)=>{
         priceLines.push(candleSeries.createPriceLine({
             price:z.p,color:'#ff1744',lineWidth:idx===0?3:2,lineStyle:0,
-            axisLabelVisible:true,lineWidth:3,title:z.hits>=2?`DİRENÇ · ${z.hits>=4?'Yeni rol testi · ':''}${z.hits}x`:''
-        ,lineVisible:z.hits>=2,axisLabelVisible:z.hits>=2}));
+            axisLabelVisible:true,lineWidth:2,title:`DİRENÇ · ${z.hits>=3?'Yeni rol testi · ':''}${z.hits}x`
+        }));
     });
     supList.forEach((z,idx)=>{
         priceLines.push(candleSeries.createPriceLine({
             price:z.p,color:'#00ff66',lineWidth:idx===0?3:2,lineStyle:0,
-            axisLabelVisible:true,lineWidth:3,title:z.hits>=2?`DESTEK · ${z.hits>=4?'Yeni rol testi · ':''}${z.hits}x`:''
-        ,lineVisible:z.hits>=2,axisLabelVisible:z.hits>=2}));
+            axisLabelVisible:true,lineWidth:2,title:`DESTEK · ${z.hits>=3?'Yeni rol testi · ':''}${z.hits}x`
+        }));
     });
 }if(showTrades){demoData.positions.filter(p=>p.symbol===currentSymbol).forEach(p=>{priceLines.push(candleSeries.createPriceLine({price:p.entry,color:p.side==='LONG'?'#0ecb81':'#f6465d',lineWidth:2,lineStyle:0,axisLabelVisible:true,title:`AÇIK ${p.side}`}));const t=findNearestTime(candles,Math.floor(p.id/1000)+10800);if(t)allM.push({time:t,position:p.side==='LONG'?'belowBar':'aboveBar',color:'#f0b90b',shape:p.side==='LONG'?'arrowUp':'arrowDown',text:`AÇIK ${p.side}`});});demoData.history.filter(h=>h.symbol===currentSymbol).forEach(h=>{const tOpen=findNearestTime(candles,Math.floor(h.id/1000)+10800);if(tOpen)allM.push({time:tOpen,position:h.side==='LONG'?'belowBar':'aboveBar',color:'#2962ff',shape:h.side==='LONG'?'arrowUp':'arrowDown',text:`GEÇMİŞ ${h.side}`});if(h.closeId){const tClose=findNearestTime(candles,Math.floor(h.closeId/1000)+10800);if(tClose)allM.push({time:tClose,position:h.side==='LONG'?'aboveBar':'belowBar',color:h.pnl>=0?'#0ecb81':'#f6465d',shape:'circle',text:`KAPANDI (${h.pnl>=0?'+':''}${h.pnl.toFixed(1)}$)`});}});}allM.sort((a,b)=>a.time-b.time);candleSeries.setMarkers(allM);}async function loadChartData(resetScale=false){try{const res=await fetch(`${API_URL}klines?symbol=${currentSymbol}&interval=${currentTF}&limit=1000`);const raw=await res.json();if(!Array.isArray(raw)||raw.length===0)return;const candles=raw.map(d=>({time:d[0]/1000+10800,open:parseFloat(d[1]),high:parseFloat(d[2]),low:parseFloat(d[3]),close:parseFloat(d[4]),vol:parseFloat(d[5])}));lastCandles=candles;currentPrice=candles[candles.length-1].close;const prec=currentPrice<0.01?6:(currentPrice<1?5:(currentPrice<10?4:2));const minMove=1/Math.pow(10,prec);[candleSeries,ema200Series,ema50Series,bbUpper,bbLower].forEach(s=>s.applyOptions({priceFormat:{type:'price',precision:prec,minMove:minMove}}));candleSeries.setData(candles);const e50=calcEMA(candles,50);ema200Series.setData(calcEMA(candles,200));ema50Series.setData(e50);const bb=calcBB(candles);bbUpper.setData(bb.upper);bbLower.setData(bb.lower);rsiSeries.setData(calcRSI(candles));const{wt1Arr,wt2Arr}=calcWaveTrend(candles);wt1Series.setData(wt1Arr);wt2Series.setData(wt2Arr);drawChartMarkersAndLines(candles);const utMarkers=calcUTBot(candles,e50);if(utMarkers.length>0&&utMarkers[utMarkers.length-1].text==='AL+'&&utMarkers[utMarkers.length-1].time>=candles[candles.length-2].time){sendBuyAlert(currentSymbol,currentPrice,currentTF);}allPrices[currentSymbol]=currentPrice;document.getElementById('headerPrice').innerText='$'+currentPrice;if(resetScale){mainChart.priceScale('right').applyOptions({autoScale:true});mainChart.timeScale().fitContent();}resizeCharts();checkTPSL();renderDemo();}catch(e){console.error(e);}}async function scanSmartRadar(){
     const container=document.getElementById('radarList');
