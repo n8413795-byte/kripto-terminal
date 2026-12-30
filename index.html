@@ -1810,36 +1810,117 @@ setInterval(() => {
 })();
 </script>
 
+
 <script>
-// OTO_ZARAR_KES_V27
+// OTO_ZARAR_KES_V29
 (function() {
+    // 1. Geçmişteki bozuk/NaN kayıtları temizle
+    function gecmisNanTemizle() {
+        let degisti = false;
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            const val = localStorage.getItem(key);
+            if (!val || (!val.includes("NaN") && !val.includes("null"))) continue;
+            try {
+                let obj = JSON.parse(val);
+                if (obj && typeof obj === "object") {
+                    if (typeof obj.balance === "number" && isNaN(obj.balance)) {
+                        obj.balance = 10000;
+                        degisti = true;
+                    }
+                    if (Array.isArray(obj.history)) {
+                        const onceki = obj.history.length;
+                        obj.history = obj.history.filter(h => h && !isNaN(Number(h.pnl)) && h.pnl !== null);
+                        if (obj.history.length !== onceki) degisti = true;
+                    }
+                    if (degisti) localStorage.setItem(key, JSON.stringify(obj));
+                }
+            } catch (e) {}
+        }
+        if (degisti) location.reload();
+    }
+
+    // 2. Bakiyedeki kuruşları (küçük paraları) kaldır, tam sayı göster
+    function kuruslariKaldir() {
+        document.querySelectorAll("div, span").forEach(el => {
+            if (el.children.length === 0 && el.textContent) {
+                const txt = el.textContent;
+                // Ana bakiye satırı: "35,095.10 $" -> "35,095 $"
+                if (txt.includes("$") && /\d+[\.,]\d{2}\s*\$/.test(txt)) {
+                    const temiz = txt.replace(/(\d[\d,]*)\.\d{2}(\s*\$)/g, "$1$2");
+                    if (txt !== temiz) el.textContent = temiz;
+                }
+                // Boş Bakiye satırı: "Boş Bakiye: $10000.00" -> "Boş Bakiye: $10000"
+                if (txt.includes("Boş Bakiye:") && /\$\d+[\.,]\d{2}/.test(txt)) {
+                    const temiz = txt.replace(/(\$\d[\d,]*)\.\d{2}/g, "$1");
+                    if (txt !== temiz) el.textContent = temiz;
+                }
+            }
+        });
+    }
+
+    // 3. Pozisyonu NaN üretmeden sitenin kendi Kapat mekanizmasıyla güvenli kapat
+    function guvenliPozisyonKapat(p, sebep) {
+        try {
+            let butonBulundu = false;
+            document.querySelectorAll("div").forEach(kart => {
+                if (butonBulundu) return;
+                const metin = kart.innerText || "";
+                if (metin.includes(p.symbol) && metin.includes("Büyüklük:") && kart.offsetHeight > 50 && kart.offsetHeight < 200) {
+                    kart.querySelectorAll("button").forEach(btn => {
+                        if (btn.textContent && btn.textContent.trim() === "Kapat") {
+                            butonBulundu = true;
+                            btn.click();
+                        }
+                    });
+                }
+            });
+
+            if (!butonBulundu && typeof closePosition === "function") {
+                closePosition(p.id, sebep);
+            }
+        } catch (e) {}
+    }
+
+    // 4. İz Süren Stop (%60-%200) ve Otomatik Zarar Kes (-%60 ROI) kontrol döngüsü
     setInterval(() => {
         try {
             if (typeof demoData === "undefined" || !Array.isArray(demoData.positions)) return;
-            // Kapanma sırasında dizi kaymasını önlemek için kopya üzerinden kontrol et
+            const hedefRoi = parseInt(localStorage.getItem("iz_suren_hedef_roi") || "200");
+
             [...demoData.positions].forEach(p => {
-                if (!p || !p.entry || !p.margin || p.otoSlTetiklendi) return;
-                const anlikFiyat = (typeof lastPrices !== "undefined" && lastPrices[p.symbol]) ? lastPrices[p.symbol] : p.entry;
+                if (!p || !p.entry || !p.margin || p.kapanisIslendi) return;
+                const anlikFiyat = (typeof lastPrices !== "undefined" && lastPrices[p.symbol]) ? parseFloat(lastPrices[p.symbol]) : parseFloat(p.entry);
+                if (!anlikFiyat || isNaN(anlikFiyat)) return;
+
                 const fark = p.side === "BUY" ? (anlikFiyat - p.entry) : (p.entry - anlikFiyat);
                 const pnl = fark * p.qty;
                 const roi = (pnl / p.margin) * 100;
+                if (isNaN(roi)) return;
 
-                // Zarar -%60 ROI veya daha derine indiyse likit olmadan otomatik kapat (%40 marjini kurtar)
                 if (roi <= -60) {
-                    p.otoSlTetiklendi = true;
-                    if (typeof closePosition === "function") {
-                        closePosition(p.id, pnl, "Otomatik Zarar Durdur (-%60 ROI)");
-                    }
-                    if (typeof showToast === "function") {
-                        showToast(`🛡️ ${p.symbol} -%60 ROI Zarar Durdur: Pozisyon likit olmadan kapatıldı!`);
-                    }
+                    p.kapanisIslendi = true;
+                    guvenliPozisyonKapat(p, "Otomatik Zarar Durdur (-%60 ROI)");
+                } else if (roi >= hedefRoi) {
+                    p.kapanisIslendi = true;
+                    guvenliPozisyonKapat(p, "İz Süren Stop Hedefi (%" + hedefRoi + ")");
                 }
             });
         } catch (e) {}
-    }, 1000);
+    }, 1200);
+
+    // Kuruş temizleyiciyi titreme yapmadan ekran yenilemesine bağla
+    function kurusDongu() {
+        kuruslariKaldir();
+        requestAnimationFrame(kurusDongu);
+    }
+    requestAnimationFrame(kurusDongu);
+
+    window.addEventListener("load", () => setTimeout(gecmisNanTemizle, 500));
 })();
 </script>
 </body>
+
 
 
 
