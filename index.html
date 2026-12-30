@@ -2194,7 +2194,145 @@ setInterval(() => {
     requestAnimationFrame(dongu);
 })();
 </script>
+
+<script>
+// PRO_DESTEK_DIRENC_ZONE_V41
+(function() {
+    window.proZonesCache = {};
+
+    // Mum verilerinden çoklu temaslı (2x+) gerçek Destek/Direnç Bölgelerini (Zone) ve Rol Değişimlerini hesapla
+    function profesyonelBolgeleriHesapla(klines) {
+        if (!Array.isArray(klines) || klines.length < 30) return [];
+        const mumlar = klines.map(k => ({
+            open: parseFloat(k[1]),
+            high: parseFloat(k[2]),
+            low: parseFloat(k[3]),
+            close: parseFloat(k[4])
+        }));
+        const sonFiyat = mumlar[mumlar.length - 1].close;
+        const tolerans = sonFiyat * 0.0022; // %0.22 bölge kalınlığı (gövde-fitil aralığı)
+
+        const adaylar = [];
+        for (let i = 2; i < mumlar.length - 2; i++) {
+            const m = mumlar[i];
+            // Tepe (Swing High)
+            if (m.high >= mumlar[i - 1].high && m.high >= mumlar[i - 2].high &&
+                m.high >= mumlar[i + 1].high && m.high >= mumlar[i + 2].high) {
+                adaylar.push({ ust: m.high, alt: Math.max(m.open, m.close), merkez: (m.high + Math.max(m.open, m.close)) / 2, idx: i });
+            }
+            // Dip (Swing Low)
+            if (m.low <= mumlar[i - 1].low && m.low <= mumlar[i - 2].low &&
+                m.low <= mumlar[i + 1].low && m.low <= mumlar[i + 2].low) {
+                adaylar.push({ ust: Math.min(m.open, m.close), alt: m.low, merkez: (m.low + Math.min(m.open, m.close)) / 2, idx: i });
+            }
+        }
+
+        // Yakın adayları tek bölgede birleştir ve gerçek temas (test) sayısını say
+        const bolgeler = [];
+        adaylar.forEach(a => {
+            const mevcut = bolgeler.find(b => Math.abs(b.merkez - a.merkez) <= tolerans);
+            if (mevcut) {
+                mevcut.ust = Math.max(mevcut.ust, a.ust);
+                mevcut.alt = Math.min(mevcut.alt, a.alt);
+                mevcut.merkez = (mevcut.ust + mevcut.alt) / 2;
+            } else {
+                bolgeler.push({ ...a, temas: 0, rolDegisimi: false });
+            }
+        });
+
+        // Tüm mumlar üzerinde her bölgenin kaç kez test edildiğini ve rol değiştirip değiştirmediğini kontrol et
+        bolgeler.forEach(b => {
+            let usttenTest = 0, alttanTest = 0, sonTestIdx = -1;
+            for (let i = 0; i < mumlar.length; i++) {
+                const m = mumlar[i];
+                const degdiMi = m.high >= b.alt && m.low <= b.ust;
+                if (degdiMi && (i - sonTestIdx >= 3)) {
+                    sonTestIdx = i;
+                    if (m.close >= b.merkez) usttenTest++;
+                    else alttanTest++;
+                }
+            }
+            b.temas = usttenTest + alttanTest;
+            b.tip = sonFiyat >= b.merkez ? "DESTEK" : "DIRENC";
+            // Hem alttan hem üstten test edildiyse Rol Değişimi (S/R Flip) yaşanmıştır
+            b.rolDegisimi = (usttenTest >= 1 && alttanTest >= 1);
+        });
+
+        // 1x zayıf çizgileri ele! Sadece en az 2x temas alan güçlü bölgeleri al ve fiyata en yakın 5 tanesini seç
+        return bolgeler
+            .filter(b => b.temas >= 2)
+            .sort((a, b) => Math.abs(a.merkez - sonFiyat) - Math.abs(b.merkez - sonFiyat))
+            .slice(0, 5);
+    }
+
+    // Sitenin çektiği grafik mum verilerini yakalayıp Pro Zone'ları hesapla
+    const orijinalFetch = window.fetch;
+    window.fetch = async function(...args) {
+        const res = await orijinalFetch.apply(this, args);
+        try {
+            const url = args[0] ? args[0].toString() : "";
+            if (url.includes("klines") && url.includes("symbol=") && url.includes("interval=")) {
+                const symM = url.match(/symbol=([A-Z0-9]+)/);
+                const tfM = url.match(/interval=([0-9a-z]+)/);
+                if (symM && tfM) {
+                    const anahtar = symM[1] + "_" + tfM[1];
+                    res.clone().json().then(json => {
+                        if (Array.isArray(json) && json.length >= 30) {
+                            window.proZonesCache[anahtar] = profesyonelBolgeleriHesapla(json);
+                        }
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+        return res;
+    };
+
+    // Canvas üzerine çizilen eski 1x ince çizgileri bastırıp yerine şeffaf Bölge (Zone) kutuları ve Rol Testi etiketleri çiz
+    const orijinalStroke = CanvasRenderingContext2D.prototype.stroke;
+    CanvasRenderingContext2D.prototype.stroke = function() {
+        // Sitenin kendi çizdiği 1x Destek/Direnç yatay çizgilerini yumuşat
+        if (this.strokeStyle === "#ef4444" || this.strokeStyle === "#22c55e" || this.strokeStyle === "#10b981") {
+            this.globalAlpha = 0.25;
+        }
+        const sonuc = orijinalStroke.apply(this, arguments);
+        this.globalAlpha = 1.0;
+        return sonuc;
+    };
+
+    // Canvas üzerindeki "DESTEK · 1x" veya "DİRENÇ · 1x" gibi zayıf etiketleri gizle, güçlü bölgeleri şeffaf bantla göster
+    const orijinalFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text, x, y, maxWidth) {
+        if (typeof text === "string" && (text.includes("DESTEK · 1x") || text.includes("DİRENÇ · 1x"))) {
+            return; // 1x zayıf etiketleri çizme
+        }
+        if (typeof text === "string" && (text.includes("DESTEK ·") || text.includes("DİRENÇ ·"))) {
+            // Güçlü 2x+ seviyelerin etrafına şeffaf Zone kutusu (bant) çiz
+            const destekMi = text.includes("DESTEK");
+            this.save();
+            this.fillStyle = destekMi ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)";
+            this.fillRect(0, y - 9, this.canvas.width - 55, 18);
+            this.restore();
+
+            // Rol değişimi varsa etikete ekle
+            const aktifCoin = document.body.innerText.match(/([A-Z0-9]+USDT)/)?.[1] || "";
+            const aktifTf = document.querySelector("button.active, [style*='background: rgb(234, 179, 8)']")?.textContent?.trim() || "15m";
+            const bolgeler = window.proZonesCache[aktifCoin + "_" + aktifTf] || [];
+            const fiyatMatch = text.match(/([0-9]+\.[0-9]+)/);
+            if (fiyatMatch && bolgeler.length > 0) {
+                const f = parseFloat(fiyatMatch[1]);
+                const eslesen = bolgeler.find(b => Math.abs(b.merkez - f) / f < 0.004);
+                if (eslesen) {
+                    const rolYazi = eslesen.rolDegisimi ? " · Yeni rol testi" : "";
+                    text = `${destekMi ? "Destek" : "Direnç"}${rolYazi} · ${eslesen.temas}x · ${fiyatMatch[1]}`;
+                }
+            }
+        }
+        return orijinalFillText.apply(this, [text, x, y, maxWidth]);
+    };
+})();
+</script>
 </body>
+
 
 
 
