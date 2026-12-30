@@ -2301,6 +2301,197 @@ setInterval(() => {
     }
     setInterval(ciz, 200);
 })();
+
+
+
+
+
+
+/* === GELİŞMİŞ DESTEK / DİRENÇ ZONE & ROL DEĞİŞİMİ MOTORU === */
+(function() {
+    if (window._srProZoneAktif) return;
+    window._srProZoneAktif = true;
+
+    const stil = document.createElement('style');
+    stil.innerHTML = `
+        .sr-zone-kutu {
+            position: absolute;
+            left: 0;
+            right: 58px;
+            pointer-events: none;
+            z-index: 12;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.2px;
+            box-sizing: border-box;
+        }
+        .sr-zone-destek {
+            background: rgba(38, 166, 154, 0.14);
+            border-top: 1px solid rgba(38, 166, 154, 0.55);
+            border-bottom: 1px solid rgba(38, 166, 154, 0.55);
+            color: rgba(130, 224, 214, 0.96);
+        }
+        .sr-zone-direnc {
+            background: rgba(239, 83, 80, 0.14);
+            border-top: 1px solid rgba(239, 83, 80, 0.55);
+            border-bottom: 1px solid rgba(239, 83, 80, 0.55);
+            color: rgba(255, 175, 175, 0.96);
+        }
+        .sr-zone-yazi {
+            background: rgba(17, 21, 30, 0.75);
+            padding: 1px 7px;
+            border-radius: 3px;
+            white-space: nowrap;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+        }
+    `;
+    document.head.appendChild(stil);
+
+    window.hesaplaProBolgeler = function(mumlar) {
+        if (!mumlar || mumlar.length < 15) return [];
+        const sonMumlar = mumlar.slice(-120);
+        const sonFiyat = sonMumlar[sonMumlar.length - 1].close;
+        const maxH = Math.max(...sonMumlar.map(c => c.high));
+        const minL = Math.min(...sonMumlar.map(c => c.low));
+        const aralik = (maxH - minL) || (sonFiyat * 0.01);
+        const tolerans = aralik * 0.055; // Bölge birleştirme toleransı
+        const minMesafe = aralik * 0.09; // İki kutu arası minimum mesafe
+
+        let pivotlar = [];
+        for (let i = 3; i < sonMumlar.length - 2; i++) {
+            let h = sonMumlar[i].high;
+            let l = sonMumlar[i].low;
+            let isH = true, isL = true;
+            for (let j = i - 3; j <= i + 2; j++) {
+                if (sonMumlar[j].high > h) isH = false;
+                if (sonMumlar[j].low < l) isL = false;
+            }
+            if (isH) pivotlar.push({ fiyat: h, govde: Math.max(sonMumlar[i].open, sonMumlar[i].close), idx: i, ilkTip: 'direnç' });
+            if (isL) pivotlar.push({ fiyat: l, govde: Math.min(sonMumlar[i].open, sonMumlar[i].close), idx: i, ilkTip: 'destek' });
+        }
+
+        let bolgeler = [];
+        pivotlar.forEach(p => {
+            let mevcut = bolgeler.find(b => Math.abs(b.orta - p.fiyat) < tolerans);
+            if (mevcut) {
+                mevcut.test += 1;
+                mevcut.ust = Math.max(mevcut.ust, p.fiyat);
+                mevcut.alt = Math.min(mevcut.alt, p.fiyat);
+                mevcut.orta = (mevcut.ust + mevcut.alt) / 2;
+                mevcut.sonIdx = Math.max(mevcut.sonIdx, p.idx);
+            } else {
+                let yarimKalinlik = aralik * 0.014;
+                bolgeler.push({
+                    ust: p.fiyat + yarimKalinlik,
+                    alt: p.fiyat - yarimKalinlik,
+                    orta: p.fiyat,
+                    test: 1,
+                    ilkTip: p.ilkTip,
+                    sonIdx: p.idx
+                });
+            }
+        });
+
+        // Çok yakın bölgeleri ele ve en güçlü 4 bölgeyi seç
+        bolgeler.sort((a, b) => b.test - a.test);
+        let secilenler = [];
+        for (let b of bolgeler) {
+            if (!secilenler.some(s => Math.abs(s.orta - b.orta) < minMesafe)) {
+                secilenler.push(b);
+            }
+            if (secilenler.length >= 4) break;
+        }
+
+        const ondalik = sonFiyat < 1 ? 4 : (sonFiyat < 50 ? 3 : 2);
+        return secilenler.map(b => {
+            const guncelTip = sonFiyat >= b.orta ? 'Destek' : 'Direnç';
+            const rolDegisti = (b.ilkTip === 'direnç' && guncelTip === 'Destek') || (b.ilkTip === 'destek' && guncelTip === 'Direnç');
+            let yazi = guncelTip;
+            if (rolDegisti) yazi += ' · Yeni rol testi';
+            yazi += ` · ${b.test}x · ${b.orta.toFixed(ondalik)}`;
+            return { ...b, guncelTip, yazi };
+        });
+    };
+
+    window.guncelleProZoneCizimi = function() {
+        const konteyner = document.getElementById('mainChart') || document.querySelector('[id*="chart" i]');
+        if (!konteyner) return;
+        konteyner.style.position = 'relative';
+        konteyner.querySelectorAll('.sr-zone-kutu').forEach(el => el.remove());
+
+        // Destek/Direnç butonu kapalıysa çizme
+        const srBtn = Array.from(document.querySelectorAll('button, div, span')).find(el => el.textContent && el.textContent.trim() === 'Destek/Direnç');
+        const aktifMi = srBtn ? (srBtn.classList.contains('active') || getComputedStyle(srBtn).borderColor.includes('240') || getComputedStyle(srBtn).color.includes('240') || window._srAktifDurum !== false) : true;
+        if (!aktifMi || typeof candleSeries === 'undefined' || !window._sonMumlar) return;
+
+        const bolgeler = window.hesaplaProBolgeler(window._sonMumlar);
+        bolgeler.forEach(b => {
+            try {
+                const y1 = candleSeries.priceToCoordinate(b.ust);
+                const y2 = candleSeries.priceToCoordinate(b.alt);
+                if (y1 === null || y2 === null || isNaN(y1) || isNaN(y2)) return;
+
+                const top = Math.min(y1, y2);
+                const height = Math.max(Math.abs(y2 - y1), 16);
+
+                const kutu = document.createElement('div');
+                kutu.className = 'sr-zone-kutu ' + (b.guncelTip === 'Destek' ? 'sr-zone-destek' : 'sr-zone-direnc');
+                kutu.style.top = top + 'px';
+                kutu.style.height = height + 'px';
+
+                const etiket = document.createElement('span');
+                etiket.className = 'sr-zone-yazi';
+                etiket.textContent = b.yazi;
+                kutu.appendChild(etiket);
+
+                konteyner.appendChild(kutu);
+            } catch(e) {}
+        });
+    };
+
+    // Mevcut drawChartMarkersAndLines fonksiyonunu sarmala (Hook)
+    const kontrolInterval = setInterval(() => {
+        if (typeof window.drawChartMarkersAndLines === 'function' && !window.drawChartMarkersAndLines._kancalandi) {
+            const orijinalDraw = window.drawChartMarkersAndLines;
+            window.drawChartMarkersAndLines = function(candles) {
+                window._sonMumlar = candles;
+                // Eski ince çizgilerin çizilmesini engellemek için geçici olarak createPriceLine'ı filtrele
+                let orijinalCreateLine = null;
+                if (typeof candleSeries !== 'undefined' && candleSeries.createPriceLine) {
+                    orijinalCreateLine = candleSeries.createPriceLine.bind(candleSeries);
+                    candleSeries.createPriceLine = function(opts) {
+                        const baslik = (opts && opts.title) ? opts.title.toUpperCase() : '';
+                        // AÇIK LONG / SHORT / TP / SL çizgilerine dokunma, sadece eski Destek/Direnç çizgilerini engelle
+                        if (baslik.includes('DESTEK') || baslik.includes('DİRENÇ') || baslik.includes('DIRENC') || baslik.includes('SUP') || baslik.includes('RES') || baslik === '') {
+                            return { applyOptions: ()=>{}, options: ()=>({}) };
+                        }
+                        return orijinalCreateLine(opts);
+                    };
+                }
+                const sonuc = orijinalDraw.apply(this, arguments);
+                if (orijinalCreateLine) {
+                    candleSeries.createPriceLine = orijinalCreateLine;
+                }
+                setTimeout(window.guncelleProZoneCizimi, 30);
+                return sonuc;
+            };
+            window.drawChartMarkersAndLines._kancalandi = true;
+
+            // Grafik kaydırıldığında / zoom yapıldığında kutuları canlı güncelle
+            if (typeof mainChart !== 'undefined' && mainChart.timeScale) {
+                mainChart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+                    window.guncelleProZoneCizimi();
+                });
+            }
+            clearInterval(kontrolInterval);
+        }
+    }, 300);
+})();
+
 </script>
 </body>
 
